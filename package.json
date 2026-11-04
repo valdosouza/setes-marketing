@@ -1,0 +1,30 @@
+{
+  "name": "setes-marketing",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Automação de conteúdo do Instagram — multi-cliente, Setes como tenant 1",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "lint": "eslint .",
+    "migrate": "node packages/marketing-core/dist/cli/migrate.js",
+    "seed": "node packages/marketing-core/dist/cli/seed.js",
+    "admin": "node apps/admin-cli/dist/index.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.5",
+    "@vitest/coverage-v8": "^5.1.0",
+    "eslint": "^10.14.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.1.0"
+  }
+}

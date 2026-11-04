@@ -1,0 +1,12 @@
+{
+  "name": "@setes-marketing/admin-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mk-admin": "dist/index.js"
+  },
+  "dependencies": {
+    "@setes-marketing/core": "workspace:*"
+  }
+}

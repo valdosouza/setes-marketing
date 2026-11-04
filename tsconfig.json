@@ -1,0 +1,7 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/marketing-core" },
+    { "path": "apps/admin-cli" }
+  ]
+}

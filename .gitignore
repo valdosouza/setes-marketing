@@ -1,0 +1,19 @@
+# Segredos — nunca versionar (D-M9)
+.env
+.env.*
+!.env.example
+
+# Dependências e build
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Mídias e dados locais (D-M2)
+data/
+exports/
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+*.log
