@@ -2,7 +2,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { parseTenantConfig } from '../config/tenant-config.js';
 import { sha256Hex } from '../crypto.js';
 import { withTransaction } from '../db/scoped.js';
-import { SECRET_COLUMNS, TENANT_TABLES } from '../db/tables.js';
+import { SECRET_COLUMNS, TENANT_TABLES, type TenantTableDef } from '../db/tables.js';
 import { CanalVinculoRepository, TenantTokenRepository, type Canal, type PapelVinculo } from '../repos/access-repos.js';
 import { TenantConfigRepository } from '../repos/tenant-config-repo.js';
 import { TenantContext } from '../tenant-context.js';
@@ -15,15 +15,16 @@ import { TenantContext } from '../tenant-context.js';
 
 export type TenantStatus = 'ativo' | 'suspenso';
 
+/** Linha de tb_tenant (nomes das colunas — D-M20). */
 export interface TenantRow {
   id: number;
-  nome: string;
+  name: string;
   slug: string;
   status: TenantStatus;
-  plano: string;
-  fuso: string;
-  criado_em: Date;
-  atualizado_em: Date;
+  plan: string;
+  time_zone: string;
+  created_at: Date;
+  updated_at: Date;
 }
 
 export class AdminError extends Error {
@@ -34,6 +35,7 @@ export class AdminError extends Error {
 }
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const TENANT_COLS = 'id, name, slug, status, plan, time_zone, created_at, updated_at';
 
 export interface CreateTenantInput {
   nome: string;
@@ -53,18 +55,14 @@ export class TenantAdminService {
 
   async findBySlug(slug: string): Promise<TenantRow | null> {
     const [rows] = await this.pool.execute<RowDataPacket[]>(
-      `SELECT id, nome, slug, status, plano, fuso, criado_em, atualizado_em
-         FROM mk_tenant WHERE slug = ? AND deleted = 'N'`,
+      `SELECT ${TENANT_COLS} FROM tb_tenant WHERE slug = ? AND deleted = 'N'`,
       [slug],
     );
     return (rows[0] as TenantRow | undefined) ?? null;
   }
 
   async list(): Promise<TenantRow[]> {
-    const [rows] = await this.pool.query<RowDataPacket[]>(
-      `SELECT id, nome, slug, status, plano, fuso, criado_em, atualizado_em
-         FROM mk_tenant WHERE deleted = 'N' ORDER BY id`,
-    );
+    const [rows] = await this.pool.query<RowDataPacket[]>(`SELECT ${TENANT_COLS} FROM tb_tenant WHERE deleted = 'N' ORDER BY id`);
     return rows as TenantRow[];
   }
 
@@ -74,7 +72,11 @@ export class TenantAdminService {
     return t;
   }
 
-  /** Cria o tenant e a versão 1 da config numa transação. Config inválida não cria nada. */
+  /**
+   * Cria o tenant e a versão 1 da config numa transação. Config inválida não cria nada.
+   * O id é gerado pelo sistema (D-M21): MAX+1 sob trava, dentro da transação. Dois `create`
+   * simultâneos que pegassem o mesmo número falham alto na PK (nunca sobrescrevem).
+   */
   async create(input: CreateTenantInput): Promise<TenantRow> {
     if (!SLUG_RE.test(input.slug)) throw new AdminError('slug aceita minúsculas, números e hífen (ex.: gg-escapamentos)');
     if (!input.nome.trim()) throw new AdminError('nome é obrigatório');
@@ -83,17 +85,15 @@ export class TenantAdminService {
 
     const now = this.clock();
     const id = await withTransaction(this.pool, async (conn) => {
-      const cols = ['nome', 'slug', 'plano', 'fuso', 'criado_em', 'atualizado_em'];
-      const vals: unknown[] = [input.nome.trim(), input.slug, input.plano ?? 'interno', input.fuso ?? 'America/Sao_Paulo', now, now];
-      if (input.id !== undefined) {
-        cols.unshift('id');
-        vals.unshift(input.id);
+      let tenantId = input.id;
+      if (tenantId === undefined) {
+        const [rows] = await conn.query<RowDataPacket[]>('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM tb_tenant FOR UPDATE');
+        tenantId = Number(rows[0]!.n);
       }
-      const [res] = await conn.execute(
-        `INSERT INTO mk_tenant (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
-        vals as (string | number | Date)[],
+      await conn.execute(
+        'INSERT INTO tb_tenant (id, name, slug, plan, time_zone, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [tenantId, input.nome.trim(), input.slug, input.plano ?? 'interno', input.fuso ?? 'America/Sao_Paulo', now, now],
       );
-      const tenantId = (res as { insertId: number }).insertId;
       await new TenantConfigRepository(conn, TenantContext.of(tenantId)).saveNewVersion(input.config, now);
       return tenantId;
     });
@@ -113,27 +113,32 @@ export class TenantAdminService {
   ): Promise<{ codigo: string; expiraEm: Date }> {
     const t = await this.require(slug);
     if (t.status !== 'ativo') throw new AdminError(`Tenant ${slug} está ${t.status}`);
-    return new CanalVinculoRepository(this.pool, TenantContext.of(t.id)).createLinkCode({
-      canal: opts.canal ?? 'telegram',
-      papel: opts.papel ?? 'aprovador',
-      validadeHoras: opts.validadeHoras ?? 24,
-      now: this.clock(),
-    });
+    const { codigo, expiraEm } = await withTransaction(this.pool, (conn) =>
+      new CanalVinculoRepository(conn, TenantContext.of(t.id)).createLinkCode({
+        canal: opts.canal ?? 'telegram',
+        papel: opts.papel ?? 'aprovador',
+        validadeHoras: opts.validadeHoras ?? 24,
+        now: this.clock(),
+      }),
+    );
+    return { codigo, expiraEm };
   }
 
   async mcpToken(slug: string, descricao?: string): Promise<{ id: number; token: string }> {
     const t = await this.require(slug);
     if (t.status !== 'ativo') throw new AdminError(`Tenant ${slug} está ${t.status}`);
-    return new TenantTokenRepository(this.pool, TenantContext.of(t.id)).create({
-      uso: 'mcp',
-      ...(descricao ? { descricao } : {}),
-      now: this.clock(),
-    });
+    return withTransaction(this.pool, (conn) =>
+      new TenantTokenRepository(conn, TenantContext.of(t.id)).create({
+        uso: 'mcp',
+        ...(descricao ? { descricao } : {}),
+        now: this.clock(),
+      }),
+    );
   }
 
   async setStatus(slug: string, status: TenantStatus): Promise<TenantRow> {
     const t = await this.require(slug);
-    await this.pool.execute('UPDATE mk_tenant SET status = ?, atualizado_em = ? WHERE id = ?', [status, this.clock(), t.id]);
+    await this.pool.execute('UPDATE tb_tenant SET status = ?, updated_at = ? WHERE id = ?', [status, this.clock(), t.id]);
     return { ...t, status };
   }
 
@@ -157,36 +162,57 @@ export class TenantAdminService {
   }
 
   /**
-   * Apaga definitivamente todos os dados do tenant (LGPD). Exige repetir o slug.
-   * Não apaga as mídias em disco: o chamador remove /data/media/{tenant_id}/.
+   * Saída do cliente pela LGPD (D-M23): ANONIMIZA, não apaga (PADROES_BANCO.md §3.1).
+   * Cada linha do tenant fica com `deleted = 'S'` e cada coluna de conteúdo pessoal recebe o
+   * valor da classificação em `TENANT_TABLES` (texto, transcrição, chat, credenciais, nome…);
+   * consumo, datas e ids ficam. Exige repetir o slug. Não toca as mídias em disco: o chamador
+   * remove /data/media/{tenant_id}/.
    */
-  async purge(slug: string, confirmacao: string): Promise<{ tenantId: number; removidos: Record<string, number> }> {
+  async purge(slug: string, confirmacao: string): Promise<{ tenantId: number; anonimizados: Record<string, number> }> {
     if (confirmacao !== slug) throw new AdminError('Confirmação não confere: digite exatamente o slug do tenant');
     const t = await this.require(slug);
-    const removidos = await withTransaction(this.pool, async (conn) => {
+    const now = this.clock();
+    const anonimizados = await withTransaction(this.pool, async (conn) => {
+      // 1º lock: a linha do cliente (a mesma ordem de quem cunha número — D-M21).
+      await conn.execute('SELECT id FROM tb_tenant WHERE id = ? FOR UPDATE', [t.id]);
       const out: Record<string, number> = {};
-      for (const { table, column } of TENANT_TABLES) {
-        const [res] = await conn.query(`DELETE FROM \`${table}\` WHERE \`${column}\` = ?`, [t.id]);
-        out[table] = (res as { affectedRows: number }).affectedRows;
+      for (const def of TENANT_TABLES as readonly TenantTableDef[]) {
+        const [res] = await conn.query(`UPDATE \`${def.table}\` SET ${anonymizeSet(def)} WHERE \`${def.column}\` = ?`, [
+          now,
+          t.id,
+        ]);
+        out[def.table] = (res as { affectedRows: number }).affectedRows;
       }
       return out;
     });
-    return { tenantId: t.id, removidos };
+    return { tenantId: t.id, anonimizados };
   }
 
   /**
-   * Resolve o token do MCP para um contexto (D-M18). Tenant suspenso ou
-   * token revogado → null. O chamador nunca escolhe o tenant.
+   * Resolve o token do MCP para um contexto (D-M18). Tenant suspenso ou anonimizado,
+   * ou token revogado → null. O chamador nunca escolhe o tenant.
    */
   async resolveToken(token: string, uso: 'mcp' = 'mcp'): Promise<TenantContext | null> {
     const [rows] = await this.pool.execute<RowDataPacket[]>(
-      `SELECT t.id FROM mk_tenant_token k
-         JOIN mk_tenant t ON t.id = k.tenant_id
-        WHERE k.token_hash = ? AND k.uso = ? AND k.revogado = 'N'
+      `SELECT t.id FROM tb_tenant_token k
+         JOIN tb_tenant t ON t.id = k.tb_tenant_id
+        WHERE k.token_hash = ? AND k.purpose = ? AND k.revoked = 'N' AND k.deleted = 'N'
           AND t.status = 'ativo' AND t.deleted = 'N'`,
       [sha256Hex(token), uso],
     );
     const id = rows[0]?.id as number | undefined;
     return id ? TenantContext.of(Number(id)) : null;
   }
+}
+
+/**
+ * SET da anonimização de uma tabela: as colunas classificadas com valor (constantes do
+ * código, nunca entrada de usuário), `deleted = 'S'` e `updated_at = ?`.
+ */
+export function anonymizeSet(def: TenantTableDef): string {
+  const sets = Object.entries(def.columns)
+    .filter(([, rule]) => rule !== 'keep')
+    .map(([col, rule]) => `\`${col}\` = ${rule}`);
+  sets.push("`deleted` = 'S'", '`updated_at` = ?');
+  return sets.join(', ');
 }

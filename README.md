@@ -27,7 +27,7 @@ pnpm seed                     # cria a Setes como tenant 1 (idempotente)
 | `pnpm test:cov` | Testes com cobertura |
 | `pnpm migrate up \| down [--steps N \| --all] \| status` | Migrações versionadas em `db/migrations` |
 | `pnpm seed [arquivo]` | Cria o tenant do arquivo (padrão: `db/seeds/tenant-setes.json`) |
-| `pnpm admin help` | Administração de tenants (criar, vincular, token MCP, suspender, exportar, apagar) |
+| `pnpm admin help` | Administração de tenants (criar, vincular, token MCP, suspender, exportar, anonimizar na saída — LGPD) |
 
 ### Ativar a Setes (mesmo fluxo de qualquer cliente)
 
@@ -63,7 +63,8 @@ db/seeds                  configuração do tenant 1
 
 ## Regras que o código garante
 
-- Todo repositório de negócio exige `TenantContext`; SQL sem `:tenant_id` é recusado; `tenant_id` nunca vem de parâmetro.
+- Todo repositório de negócio exige `TenantContext`; SQL sem `:tb_tenant_id` é recusado; `tb_tenant_id` nunca vem de parâmetro.
+- Banco no padrão da casa (`tb_`, inglês, `created_at`/`updated_at`/`deleted`); o número de cada registro é gerado pelo sistema, por cliente, sob a trava da linha do cliente — `AUTO_INCREMENT` só em `tb_usage` e `tb_decision_log` (D-M20, D-M21).
 - Configuração do tenant validada por Zod antes de chegar ao banco; versionada, uma versão ativa por vez.
 - Códigos de vínculo e tokens guardados só como hash SHA-256; credenciais com AES-256-GCM.
-- Exportação e exclusão LGPD cobrem todas as tabelas com `tenant_id` — um teste falha se alguém criar tabela nova e esquecer de incluí-la.
+- Exportação e saída LGPD cobrem todas as tabelas com `tb_tenant_id`. A saída **anonimiza** (nada se apaga, D-M23): cada coluna está classificada em `db/tables.ts` — um teste falha se alguém criar tabela ou coluna nova sem classificação.

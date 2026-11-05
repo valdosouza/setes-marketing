@@ -23,7 +23,7 @@ export const HELP = `Uso: pnpm admin <comando> [opções]
   tenant:mcp-token   --slug <slug> [--descricao "Claude Desktop do Valdo"]
   tenant:suspend     --slug <slug> [--reativar]
   tenant:export      --slug <slug> [--saida exports/<slug>.json]   exportação LGPD
-  tenant:purge       --slug <slug> [--confirmar <slug>]            exclusão definitiva (LGPD)
+  tenant:purge       --slug <slug> [--confirmar <slug>]            saída do cliente: anonimiza (LGPD)
 `;
 
 const OPTIONS = {
@@ -70,7 +70,7 @@ export async function runCommand(argv: string[], admin: TenantAdminService, io: 
     case 'tenant:list': {
       const list = await admin.list();
       if (!list.length) io.out('Nenhum tenant.');
-      for (const t of list) io.out(`#${t.id}  ${t.slug.padEnd(20)} ${t.status.padEnd(9)} ${t.plano.padEnd(10)} ${t.nome}`);
+      for (const t of list) io.out(`#${t.id}  ${t.slug.padEnd(20)} ${t.status.padEnd(9)} ${t.plan.padEnd(10)} ${t.name}`);
       return 0;
     }
 
@@ -82,7 +82,7 @@ export async function runCommand(argv: string[], admin: TenantAdminService, io: 
         ...(v.plano ? { plano: v.plano } : {}),
         ...(v.fuso ? { fuso: v.fuso } : {}),
       });
-      io.out(`Tenant criado: #${t.id} ${t.nome} (${t.slug})`);
+      io.out(`Tenant criado: #${t.id} ${t.name} (${t.slug})`);
       io.out(`Próximos passos: tenant:link-code --slug ${t.slug}  e  tenant:mcp-token --slug ${t.slug}`);
       return 0;
     }
@@ -139,12 +139,13 @@ export async function runCommand(argv: string[], admin: TenantAdminService, io: 
       const slug = need(v.slug, 'slug');
       const tenant = await admin.findBySlug(slug);
       if (!tenant) throw new AdminError(`Tenant não encontrado: ${slug}`);
-      io.out(`ATENÇÃO: isto apaga DEFINITIVAMENTE todos os dados do tenant #${tenant.id} ${tenant.nome}.`);
+      io.out(`ATENÇÃO: isto ANONIMIZA, sem volta, todos os dados pessoais do tenant #${tenant.id} ${tenant.name}`);
+      io.out('(textos, transcrições, chats, credenciais e nome; ficam só os números de consumo e as datas).');
       const conf = v.confirmar ?? (await io.ask(`Digite o slug (${slug}) para confirmar: `));
-      const { tenantId, removidos } = await admin.purge(slug, conf.trim());
-      const total = Object.values(removidos).reduce((a, b) => a + b, 0);
-      io.out(`Tenant #${tenantId} apagado: ${total} registros removidos.`);
-      io.out(`Remova também as mídias em MEDIA_ROOT/${tenantId}/.`);
+      const { tenantId, anonimizados } = await admin.purge(slug, conf.trim());
+      const total = Object.values(anonimizados).reduce((a, b) => a + b, 0);
+      io.out(`Tenant #${tenantId} anonimizado: ${total} registros.`);
+      io.out(`Apague também as mídias em MEDIA_ROOT/${tenantId}/.`);
       return 0;
     }
 

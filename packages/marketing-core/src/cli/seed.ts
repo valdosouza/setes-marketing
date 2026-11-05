@@ -16,8 +16,8 @@ async function main(): Promise<void> {
     const { created, tenant } = await seedTenant(pool, file);
     console.log(
       created
-        ? `Tenant criado: #${tenant.id} ${tenant.nome} (${tenant.slug})`
-        : `Tenant já existia: #${tenant.id} ${tenant.nome} (${tenant.slug}) — nada alterado`,
+        ? `Tenant criado: #${tenant.id} ${tenant.name} (${tenant.slug})`
+        : `Tenant já existia: #${tenant.id} ${tenant.name} (${tenant.slug}) — nada alterado`,
     );
   } finally {
     await pool.end();

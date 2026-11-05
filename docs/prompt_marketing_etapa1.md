@@ -75,6 +75,21 @@ setes-marketing/
 
 ## 5. Modelo de dados (Etapa 1)
 
+> **Modelo vigente (BASE.E2, 2026-11-05):** a fonte é `db/migrations/0001_fundacao.up.sql`, já no padrão da casa (D-M20 a D-M23). O SQL abaixo é o **desenho original** e fica como registro: os nomes mudaram assim —
+>
+> | Antes | Agora |
+> | --- | --- |
+> | `mk_tenant`, `mk_tenant_config`, `mk_tenant_token` | `tb_tenant`, `tb_tenant_config`, `tb_tenant_token` |
+> | `mk_canal_vinculo`, `mk_conexao`, `mk_uso` | `tb_channel_link`, `tb_connection`, `tb_usage` |
+> | `mk_ideia`, `mk_post`, `mk_post_ideia` | `tb_idea`, `tb_post`, `tb_post_has_idea` |
+> | `mk_aprovacao`, `mk_semana`, `mk_decisao_log` | `tb_approval`, `tb_week`, `tb_decision_log` |
+> | `mk_schema_migration` | `tb_schema_migration` |
+> | `tenant_id`; `criado_em`/`atualizado_em` | `tb_tenant_id`; `created_at`/`updated_at` (+ `deleted` em toda tabela) |
+> | `autor_vinculo_id` / `vinculo_id`; `mesclada_em_id` | `tb_channel_link_id`; `merged_tb_idea_id` |
+> | demais colunas em português | em inglês (`pilar` → `pillar`, `publico` → `audience`, `resumo` → `summary`, `semana` → `week`, `roteiro_json` → `script_json`, `legenda` → `caption`, …) |
+>
+> Ids: `INT`; nas tabelas de negócio a chave é `(tb_tenant_id, id)` e o número é **por cliente**, gerado pelo sistema sob a trava da linha do cliente (D-M21); `tb_usage` e `tb_decision_log` usam `AUTO_INCREMENT` (exceção). Colunas de conteúdo pessoal aceitam `NULL` para a anonimização (D-M23). Os **valores** de domínio (status, papel, formato) seguem em português.
+
 Ponto de partida; ajuste tipos se necessário e justifique no relatório da fase.
 
 ```sql
@@ -357,7 +372,7 @@ Templates e imagens, botões de aprovação, publicação no Instagram, métrica
 
 | Fase | Status | Observação |
 | --- | --- | --- |
-| F1 Fundação multi-cliente | **concluída — aguardando "ok"** (2026-11-04) | Build, lint e 55 testes verdes; cobertura 95%; migração sobe/desce em MariaDB 10.11. Falta rodar no MySQL 8 do Valdo. |
+| F1 Fundação multi-cliente | **concluída e ajustada ao padrão — aguardando "ok"** (2026-11-05) | Ajuste BASE.E2 feito (D-M20 a D-M23): build, lint e 64 testes verdes, cobertura 97,98% de linhas, em MariaDB 10.4.20 com Node 22. Falta rodar no MySQL 8 do Valdo. |
 | F2 Core e consumo | pendente | |
 | F3 Captura | pendente | |
 | F4 Orquestrador | pendente | |
@@ -366,10 +381,49 @@ Templates e imagens, botões de aprovação, publicação no Instagram, métrica
 
 Próximo passo (2026-11-05): as perguntas que travavam a casa estão decididas — revisão da F1 (P-3: D-F1 ficam, salvo a D-F1-8), padrão de banco (P-1: D-M20 a D-M23) e pasta (P-2: D-M24). Agora, nesta ordem:
 
-1. **Ajuste ao padrão (BASE.E2.P1.T2)** — refazer a migração 0001, os repositórios, o `TenantAdminService` e os testes conforme D-M20 (nomes `tb_` em inglês, `created_at`/`updated_at`), D-M21 (id gerado pelo sistema; `AUTO_INCREMENT` só no consumo e no log de decisões), D-M22 (`tb_tenant` / `tb_tenant_id`) e D-M23 (purge = anonimizar + teste-cerca de classificação das colunas). Reescrever o §5 com o modelo novo. Ainda não há dado real: a 0001 pode ser reescrita no lugar (nenhum banco fora dos de teste a aplicou).
+1. ✅ **Ajuste ao padrão (BASE.E2.P1.T2)** — FEITO em 2026-11-05 (relatório abaixo). Era: refazer a migração 0001, os repositórios, o `TenantAdminService` e os testes conforme D-M20 (nomes `tb_` em inglês, `created_at`/`updated_at`), D-M21 (id gerado pelo sistema; `AUTO_INCREMENT` só no consumo e no log de decisões), D-M22 (`tb_tenant` / `tb_tenant_id`) e D-M23 (purge = anonimizar + teste-cerca de classificação das colunas). Reescrever o §5 com o modelo novo. Ainda não há dado real: a 0001 pode ser reescrita no lugar (nenhum banco fora dos de teste a aplicou).
 2. **Validação no MySQL 8 (BASE.E1.P1.T3)** — ação do Valdo, de preferência UMA vez, já com a 0001 nova. Nesta máquina falta: Node 22 LTS (o 21.7.3 daqui faz o `pnpm install` pular a peça nativa do vitest e o `pnpm test` não abre) e um MySQL 8 (o serviço `mysql` local é o MariaDB 10.4.20 do XAMPP). Conferido em 05/11: `pnpm install --frozen-lockfile`, `build` e `lint` passam aqui.
 3. **"ok" da F1** → F2.
 4. Remoto PRIVADO no GitHub (só com o "sim" do Valdo) e espelho na Infra-IA (BASE.E3.P1.T3).
+
+**Como rodar a suíte nesta máquina sem instalar nada** (enquanto o Node 22 LTS não estiver instalado): `npx -y -p node@22 -p pnpm@10.28.0 -c "pnpm install --frozen-lockfile --force && pnpm build && pnpm test"` com `MARKETING_TEST_DB_URL` apontando para um banco descartável.
+
+### Relatório do ajuste ao padrão de banco — BASE.E2 (2026-11-05)
+
+**1. O que foi feito**
+
+- `db/migrations/0001_fundacao.{up,down}.sql` reescrita no lugar (nenhum banco real a aplicou): 12 tabelas `tb_` em inglês, todas com `created_at`, `updated_at`, `deleted`; ids `INT`; chave `(tb_tenant_id, id)` nas tabelas de negócio; `AUTO_INCREMENT` só em `tb_usage` e `tb_decision_log`; colunas de conteúdo pessoal aceitam `NULL`. Controle de migração: `tb_schema_migration`.
+- `core/src/db/scoped.ts`: marcador `:tb_tenant_id`; `lockTenant()` (1º lock: a linha do cliente, que precisa existir) e `nextId(tabela)` (MAX+1 dentro do cliente, `FOR UPDATE`); os dois recusam rodar fora de transação.
+- `core/src/db/tables.ts`: cada tabela do cliente com a classificação LGPD de cada coluna (`keep` ou o valor da anonimização).
+- `TenantAdminService`: ids pelo sistema; `linkCode`/`mcpToken` em transação; `purge` = anonimização (UPDATE, nunca DELETE) na transação, com a linha do cliente travada primeiro. CLI com textos novos ("anonimiza", "Apague também as mídias").
+- §5 ganhou a tabela de nomes antigos → novos; README atualizado.
+
+**2. Decisões tomadas que não estavam no prompt (revise)**
+
+| ID | Decisão | Motivo |
+| --- | --- | --- |
+| D-E2-1 | O número é **por cliente**: chave `(tb_tenant_id, id)`; o "anotado #N" de cada cliente começa em 1 | Molde da casa (PK com a institution, ex. `tb_collaborator`); MAX+1 sob a trava do próprio cliente não disputa com os outros (§9 regra 7) |
+| D-E2-2 | Ids `INT` (o F1 usava `BIGINT`) | `PADROES_BANCO.md` §4 |
+| D-E2-3 | Valores de domínio seguem em português (`ativo`, `capturada`, `rascunho`, `aprovador`…) | São o vocabulário do bot e do MCP (§7); o D-M20 trata de nomes de tabela e coluna |
+| D-E2-4 | Novo tenant: MAX+1 com `FOR UPDATE` em `tb_tenant`, sem trava nomeada | Só a CLI de administração cria tenant; dois ao mesmo tempo falham alto na PK, nunca sobrescrevem |
+| D-E2-5 | Classificação LGPD: fica `pillar`, `audience`, `suggested_series`, `keyword`, `ig_media_id`, consumo, datas e ids; vira NULL texto, transcrição, mídia, resumo, tema, roteiro, legenda, comentário, chat, hashes, credencial, conta externa, config; o tenant vira `[removido]` / `removido-<id>` / `suspenso` | Valores de config e números não identificam pessoa; o slug fica livre para um cliente novo |
+| D-E2-6 | `revoke` só vale para token ainda ativo (2ª revogação devolve "não") | Distinguir "revogou agora" de "já estava revogado" |
+| D-E2-7 | Banco que tenha a 0001 antiga (nomes `mk_`) precisa ser recriado | A 0001 foi reescrita no lugar; o checksum recusa subir sobre a antiga |
+
+**3. Testes** — Node 22.23.4 (portátil, via `npx`) e MariaDB 10.4.20 local, banco descartável `marketing_test`:
+
+- 64 testes, todos verdes; cobertura 97,98% de linhas (96,42% dos comandos).
+- Cercas novas: toda tabela é `tb_` com as três colunas de controle (D-M20); `AUTO_INCREMENT` só nas duas tabelas da exceção (D-M21); toda tabela com `tb_tenant_id` está na lista LGPD e **toda coluna está classificada**, e quem vira NULL aceita NULL (D-M23).
+- Numeração: 10 tokens pedidos ao mesmo tempo para dois clientes saem 1…6 e 1…4, sem repetir nem travar; cunhar para tenant inexistente é recusado; Pool fora de transação é recusado.
+- Saída LGPD: nenhuma linha apagada (contagem igual antes e depois em todas as tabelas); tudo do cliente marcado `deleted = 'S'`, as colunas pessoais em NULL, o consumo intacto (900/80 tokens, US$ 0,00123); o outro cliente intacto; o slug volta a ficar livre (o novo cliente sai #3).
+- Ponta a ponta pela CLI (banco `marketing_e2e`): `migrate up --create-db` → `status` → `seed` (2×) → `tenant:create` (#2) → `link-code` → `mcp-token` (#1 em cada cliente) → `list` → `export` → `purge` (4 registros anonimizados; o tenant 2 virou `[removido]`/`removido-2`/`suspenso`, chat e hashes NULL) → `migrate down --all`. Os dois bancos de teste foram apagados no fim.
+
+**4. Pendências e riscos**
+
+- **Não aplicados nesta troca** (itens do padrão que o Valdo não decidiu): CHECK de domínio fechado com conferência no boot (§5, §11 regras 10/11), sessão estrita e REPEATABLE READ conferidos no boot (§9 regra 1, §11 regra 11 (e)). A numeração por MAX+1 depende do REPEATABLE READ (padrão do MySQL/MariaDB) — conferir no boot é tarefa da F2 ou da F6.
+- O guardião conceitual e o `revisar-ddl` (Infra-IA) não foram rodados: esta frente não acessa `D:\Gestao2027`. As regras do `PADROES_BANCO.md` foram aplicadas direto.
+- As exceções D-M21 (2 tabelas com `AUTO_INCREMENT`) e D-M22 (escopo por `tb_tenant_id`) precisam de linha no `PADROES_BANCO.md` — pedido à governança.
+- Validação no MySQL 8 (BASE.E1.P1.T3) continua pendente.
 
 ### Relatório da F1 (2026-11-04)
 

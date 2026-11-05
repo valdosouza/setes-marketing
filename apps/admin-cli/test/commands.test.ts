@@ -98,13 +98,13 @@ describe.skipIf(!hasDb)('admin-cli com banco', () => {
     expect(t.lines[0]).toContain('Exportados 2 registros');
   });
 
-  it('purge pede o slug e recusa confirmação errada', async () => {
+  it('purge (anonimizar) pede o slug e recusa confirmação errada', async () => {
     await expect(runCommand(['tenant:purge', '--slug', 'setes'], admin, io(['outra-coisa']))).rejects.toThrow(AdminError);
     expect(await admin.findBySlug('setes')).not.toBeNull();
 
     const t = io(['setes']);
     await runCommand(['tenant:purge', '--slug', 'setes'], admin, t);
-    expect(t.lines.join('\n')).toContain('Tenant #1 apagado');
+    expect(t.lines.join('\n')).toContain('Tenant #1 anonimizado');
     expect(await admin.findBySlug('setes')).toBeNull();
   });
 });

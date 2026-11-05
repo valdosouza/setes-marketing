@@ -18,10 +18,10 @@ export interface Migration {
 }
 
 export interface AppliedMigration {
-  versao: number;
-  nome: string;
+  version: number;
+  name: string;
   checksum: string;
-  aplicada_em: Date;
+  applied_at: Date;
 }
 
 export class MigrationError extends Error {
@@ -78,11 +78,11 @@ async function connect(env: DbEnv, withDatabase = true) {
 }
 
 const CONTROL_TABLE = `
-CREATE TABLE IF NOT EXISTS mk_schema_migration (
-  versao      INT          NOT NULL PRIMARY KEY,
-  nome        VARCHAR(100) NOT NULL,
-  checksum    CHAR(64)     NOT NULL,
-  aplicada_em DATETIME     NOT NULL
+CREATE TABLE IF NOT EXISTS tb_schema_migration (
+  version    INT          NOT NULL PRIMARY KEY,
+  name       VARCHAR(100) NOT NULL,
+  checksum   CHAR(64)     NOT NULL,
+  applied_at DATETIME     NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
 
 export class Migrator {
@@ -108,7 +108,7 @@ export class Migrator {
     const conn = await connect(this.env);
     try {
       await conn.query(CONTROL_TABLE);
-      const [rows] = await conn.query('SELECT versao, nome, checksum, aplicada_em FROM mk_schema_migration ORDER BY versao');
+      const [rows] = await conn.query('SELECT version, name, checksum, applied_at FROM tb_schema_migration ORDER BY version');
       return rows as AppliedMigration[];
     } finally {
       await conn.end();
@@ -117,7 +117,7 @@ export class Migrator {
 
   async status(): Promise<{ migration: Migration; applied: boolean; changed: boolean }[]> {
     const all = loadMigrations(this.dir);
-    const applied = new Map((await this.applied()).map((a) => [a.versao, a]));
+    const applied = new Map((await this.applied()).map((a) => [a.version, a]));
     return all.map((m) => {
       const a = applied.get(m.version);
       return { migration: m, applied: !!a, changed: !!a && a.checksum !== m.checksum };
@@ -140,7 +140,7 @@ export class Migrator {
       for (const m of pending) {
         this.log(`↑ ${String(m.version).padStart(4, '0')}_${m.name}`);
         await conn.query(m.up);
-        await conn.query('INSERT INTO mk_schema_migration (versao, nome, checksum, aplicada_em) VALUES (?, ?, ?, UTC_TIMESTAMP())', [
+        await conn.query('INSERT INTO tb_schema_migration (version, name, checksum, applied_at) VALUES (?, ?, ?, UTC_TIMESTAMP())', [
           m.version,
           m.name,
           m.checksum,
@@ -156,16 +156,16 @@ export class Migrator {
   /** Reverte as `steps` últimas migrações aplicadas (padrão 1; Infinity = todas). */
   async down(steps = 1): Promise<number[]> {
     const all = new Map(loadMigrations(this.dir).map((m) => [m.version, m]));
-    const applied = (await this.applied()).sort((a, b) => b.versao - a.versao).slice(0, steps);
+    const applied = (await this.applied()).sort((a, b) => b.version - a.version).slice(0, steps);
     const done: number[] = [];
     const conn = await connect(this.env);
     try {
       for (const a of applied) {
-        const m = all.get(a.versao);
-        if (!m) throw new MigrationError(`Arquivo da migração ${a.versao} não encontrado para reverter`);
+        const m = all.get(a.version);
+        if (!m) throw new MigrationError(`Arquivo da migração ${a.version} não encontrado para reverter`);
         this.log(`↓ ${String(m.version).padStart(4, '0')}_${m.name}`);
         await conn.query(m.down);
-        await conn.query('DELETE FROM mk_schema_migration WHERE versao = ?', [m.version]);
+        await conn.query('DELETE FROM tb_schema_migration WHERE version = ?', [m.version]);
         done.push(m.version);
       }
     } finally {

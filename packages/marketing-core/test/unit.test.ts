@@ -166,6 +166,10 @@ class RepoDeTeste extends TenantScopedRepository {
   listar(sql: string, params = {}) {
     return this.select(sql, params);
   }
+  async proximo() {
+    await this.lockTenant();
+    return this.nextId('tb_idea');
+  }
 }
 
 describe('TenantScopedRepository', () => {
@@ -173,18 +177,40 @@ describe('TenantScopedRepository', () => {
 
   it('injeta o tenant do contexto', async () => {
     const fake = db();
-    await new RepoDeTeste(fake, TenantContext.of(7)).listar('SELECT * FROM t WHERE tenant_id = :tenant_id AND x = :x', { x: 1 });
-    expect(fake.calls[0]!.params).toEqual({ x: 1, tenant_id: 7 });
+    await new RepoDeTeste(fake, TenantContext.of(7)).listar('SELECT * FROM t WHERE tb_tenant_id = :tb_tenant_id AND x = :x', { x: 1 });
+    expect(fake.calls[0]!.params).toEqual({ x: 1, tb_tenant_id: 7 });
   });
 
   it('recusa SQL sem filtro de tenant', async () => {
     await expect(new RepoDeTeste(db(), TenantContext.of(7)).listar('SELECT * FROM t')).rejects.toThrow(TenantContextError);
   });
 
-  it('recusa tenant_id vindo de parâmetro', async () => {
+  it('recusa tb_tenant_id vindo de parâmetro', async () => {
     await expect(
-      new RepoDeTeste(db(), TenantContext.of(7)).listar('SELECT * FROM t WHERE tenant_id = :tenant_id', { tenant_id: 99 }),
+      new RepoDeTeste(db(), TenantContext.of(7)).listar('SELECT * FROM t WHERE tb_tenant_id = :tb_tenant_id', { tb_tenant_id: 99 }),
     ).rejects.toThrow(TenantContextError);
+  });
+
+  it('recusa o marcador antigo :tenant_id', async () => {
+    await expect(
+      new RepoDeTeste(db(), TenantContext.of(7)).listar('SELECT * FROM t WHERE tenant_id = :tenant_id'),
+    ).rejects.toThrow(TenantContextError);
+  });
+
+  it('recusa cunhar número fora de transação (Pool em autocommit — D-M21)', async () => {
+    const pool = Object.assign(db(), { getConnection: () => Promise.reject(new Error('não usado')) });
+    await expect(new RepoDeTeste(pool, TenantContext.of(7)).proximo()).rejects.toThrow(/transação/);
+    expect(pool.calls).toHaveLength(0);
+  });
+
+  it('cunha número travando o cliente antes, na conexão da transação', async () => {
+    const conn = db();
+    expect(await new RepoDeTeste(conn, TenantContext.of(7)).proximo()).toBe(1);
+    expect(conn.calls.map((c) => c.sql)).toEqual([
+      'SELECT id FROM tb_tenant WHERE id = :tb_tenant_id FOR UPDATE',
+      'SELECT COALESCE(MAX(id), 0) + 1 AS n FROM `tb_idea` WHERE tb_tenant_id = :tb_tenant_id FOR UPDATE',
+    ]);
+    expect(conn.calls.every((c) => (c.params as { tb_tenant_id: number }).tb_tenant_id === 7)).toBe(true);
   });
 
   it('não existe sem TenantContext', () => {
