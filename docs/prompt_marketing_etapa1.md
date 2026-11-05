@@ -384,7 +384,7 @@ Próximo passo (2026-11-05): as perguntas que travavam a casa estão decididas �
 1. ✅ **Ajuste ao padrão (BASE.E2.P1.T2)** — FEITO em 2026-11-05 (relatório abaixo). Era: refazer a migração 0001, os repositórios, o `TenantAdminService` e os testes conforme D-M20 (nomes `tb_` em inglês, `created_at`/`updated_at`), D-M21 (id gerado pelo sistema; `AUTO_INCREMENT` só no consumo e no log de decisões), D-M22 (`tb_tenant` / `tb_tenant_id`) e D-M23 (purge = anonimizar + teste-cerca de classificação das colunas). Reescrever o §5 com o modelo novo. Ainda não há dado real: a 0001 pode ser reescrita no lugar (nenhum banco fora dos de teste a aplicou).
 2. **Validação no MySQL 8 (BASE.E1.P1.T3)** — ação do Valdo, de preferência UMA vez, já com a 0001 nova. Nesta máquina falta: Node 22 LTS (o 21.7.3 daqui faz o `pnpm install` pular a peça nativa do vitest e o `pnpm test` não abre) e um MySQL 8 (o serviço `mysql` local é o MariaDB 10.4.20 do XAMPP). Conferido em 05/11: `pnpm install --frozen-lockfile`, `build` e `lint` passam aqui.
 3. **"ok" da F1** → F2.
-4. Remoto PRIVADO no GitHub (só com o "sim" do Valdo) e espelho na Infra-IA (BASE.E3.P1.T3).
+4. Remoto PRIVADO no GitHub (só com o "sim" do Valdo) e espelho na Infra-IA (BASE.E3.P1.T3). Perguntado em 2026-11-05 depois do BASE.E2: Valdo respondeu "Ainda não" — o código segue só neste disco.
 
 **Como rodar a suíte nesta máquina sem instalar nada** (enquanto o Node 22 LTS não estiver instalado): `npx -y -p node@22 -p pnpm@10.28.0 -c "pnpm install --frozen-lockfile --force && pnpm build && pnpm test"` com `MARKETING_TEST_DB_URL` apontando para um banco descartável.
 
