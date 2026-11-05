@@ -41,6 +41,11 @@ Nas etapas seguintes entram artes, aprovação por botão, publicação, métric
 | D-M17 | **Medição de consumo:** toda chamada ao Claude e ao Whisper grava em `mk_uso` (tenant, job, modelo, tokens ou minutos, custo estimado em USD). Limites do plano aplicados no core. |
 | D-M18 | **MCP sem escolha de tenant:** o token de acesso do MCP é amarrado a um tenant (`mk_tenant_token`, guardado como hash). Nenhuma ferramenta recebe `tenant_id` como parâmetro. No stdio local, o tenant vem de `MCP_TENANT_TOKEN`. |
 | D-M19 | **Administração por CLI** (`apps/admin-cli`): criar tenant, gerar código de vínculo, gerar token de MCP, suspender, exportar e apagar todos os dados de um tenant (LGPD). Painel só na Etapa 4. |
+| D-M20 | **Nomes no padrão da casa** (Valdo, 2026-11-05, P-1a): toda tabela do banco `marketing` começa com `tb_`, em inglês e no singular (ex.: `mk_ideia` → `tb_idea`, `mk_canal_vinculo` → `tb_channel_link`); colunas em inglês, com `created_at`, `updated_at` e `deleted` (`PADROES_BANCO.md` §1 e §3). O bot e o MCP seguem falando português. Refazer a migração 0001 e os repositórios da F1 antes da F2 (BASE.E2.P1.T2); o §5 abaixo é o desenho original e será reescrito nessa troca. |
+| D-M21 | **Numeração dos registros** (Valdo, 2026-11-05, P-1b): nas tabelas de negócio o `id` é gerado pelo sistema, sem `AUTO_INCREMENT` (`PADROES_BANCO.md` §4 e a serialização do §9 regra 7); as duas tabelas de log — consumo (`mk_uso`) e decisões da IA (`mk_decisao_log`), só inserção — ficam com `AUTO_INCREMENT` como **exceção registrada**, pelo mesmo motivo do `setes_central.tb_crashlytics` (log não pode falhar por disputa de número). Aplicar na troca da migração 0001 (BASE.E2.P1.T2). |
+| D-M22 | **Numeração própria do cliente do marketing** (Valdo, 2026-11-05, P-1c — escolheu (b) contra a recomendação (a) "o cliente é a institution do `setes_central`"): o marketing mantém o seu próprio cadastro de clientes (`tb_tenant`, coluna `tb_tenant_id` nas tabelas, pelo D-M20) e pode atender quem não está no cadastro central. **Exceção registrada** ao `PADROES_BANCO.md` §11 regra 1 (banco de serviço escopado por `tb_institution_id`). Consequência aceita: a cobrança pelo ERP web (Etapa 4, PROD.E3) vai precisar de uma ligação entre o número do cliente do marketing e a institution — a decidir na Etapa 4. Sem chave estrangeira para outro banco. |
+| D-M23 | **Saída do cliente pela LGPD = anonimizar, não apagar** (Valdo, 2026-11-05, P-1d — escolheu (b) contra a recomendação (a) "apagar de verdade como exceção"; substitui a D-F1-8): o `tenant:purge` não faz DELETE. As linhas do cliente ficam, marcadas `deleted = 'S'`, com o conteúdo pessoal apagado (textos e transcrições das ideias, roteiros e legendas, `chat_id`, nome e slug do cliente, caminhos de mídia, credenciais e hashes de token); os números de consumo (`mk_uso`) e as datas ficam para histórico. Os arquivos de mídia do cliente são apagados do disco. Segue o `PADROES_BANCO.md` §3.1 sem exceção. Consequência aceita: toda coluna nova de tabela com cliente precisa estar classificada (anonimiza / não é dado pessoal) — um teste-cerca recusa coluna de texto sem classificação, no molde do teste da F1 "toda tabela com tenant está na lista LGPD". Aplicar na troca da migração 0001 (BASE.E2.P1.T2). |
+| D-M24 | **O código mora em `D:\Instagram\setes-marketing`** (Valdo, 2026-11-05, P-2 — escolheu (b) contra a recomendação (a) `D:\Gestao2027\setes-marketing`): exceção à regra de organização das pastas da casa. O remoto privado no GitHub e o espelho `Infra-IA\setes-marketing` apontam para esta pasta. |
 
 ## 4. Stack e estrutura
 
@@ -359,7 +364,12 @@ Templates e imagens, botões de aprovação, publicação no Instagram, métrica
 | F5 MCP | pendente | |
 | F6 Deploy | pendente | |
 
-Próximo passo: Valdo valida a F1 no MySQL 8 local (`pnpm migrate up --create-db`, `pnpm seed`, `pnpm test` com `MARKETING_TEST_DB_URL`) e dá "ok"; então iniciar F2.
+Próximo passo (2026-11-05): as perguntas que travavam a casa estão decididas — revisão da F1 (P-3: D-F1 ficam, salvo a D-F1-8), padrão de banco (P-1: D-M20 a D-M23) e pasta (P-2: D-M24). Agora, nesta ordem:
+
+1. **Ajuste ao padrão (BASE.E2.P1.T2)** — refazer a migração 0001, os repositórios, o `TenantAdminService` e os testes conforme D-M20 (nomes `tb_` em inglês, `created_at`/`updated_at`), D-M21 (id gerado pelo sistema; `AUTO_INCREMENT` só no consumo e no log de decisões), D-M22 (`tb_tenant` / `tb_tenant_id`) e D-M23 (purge = anonimizar + teste-cerca de classificação das colunas). Reescrever o §5 com o modelo novo. Ainda não há dado real: a 0001 pode ser reescrita no lugar (nenhum banco fora dos de teste a aplicou).
+2. **Validação no MySQL 8 (BASE.E1.P1.T3)** — ação do Valdo, de preferência UMA vez, já com a 0001 nova. Nesta máquina falta: Node 22 LTS (o 21.7.3 daqui faz o `pnpm install` pular a peça nativa do vitest e o `pnpm test` não abre) e um MySQL 8 (o serviço `mysql` local é o MariaDB 10.4.20 do XAMPP). Conferido em 05/11: `pnpm install --frozen-lockfile`, `build` e `lint` passam aqui.
+3. **"ok" da F1** → F2.
+4. Remoto PRIVADO no GitHub (só com o "sim" do Valdo) e espelho na Infra-IA (BASE.E3.P1.T3).
 
 ### Relatório da F1 (2026-11-04)
 
@@ -388,6 +398,8 @@ Próximo passo: Valdo valida a F1 no MySQL 8 local (`pnpm migrate up --create-db
 | D-F1-8 | `purge` apaga de fato (hard delete), inclusive `mk_tenant`; mídias em disco são removidas à parte | LGPD pede exclusão real; soft delete não atende |
 | D-F1-9 | `typescript` fixado em 5.9 | typescript-eslint ainda não suporta o TypeScript 7 |
 | D-F1-10 | Pastas `apps/captura`, `apps/orquestrador`, `mcps/ideias` ainda não existem | Nascem nas suas fases, para não deixar pacote vazio no build |
+
+> **Revisão do Valdo (2026-11-05, P-3):** D-F1-1 a D-F1-7, D-F1-9 e D-F1-10 **ficam como estão** ("Ficam como estão"). A D-F1-8 (purge físico) saiu desta revisão e é decidida junto com o padrão de banco da casa (P-1, `PADROES_BANCO.md` §3.1). → **D-F1-8 substituída pela D-M23** (anonimizar, P-1d).
 
 **3. Testes**
 
