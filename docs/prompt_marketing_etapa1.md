@@ -327,6 +327,40 @@ O tenant vem **sempre** do token do MCP (D-M18); nenhuma ferramenta aceita `tena
 - **Teste de isolamento:** com dois tenants no banco, cada operação de leitura e escrita feita no contexto do tenant A nunca enxerga nem altera dados do tenant B.
 - **Aceite:** cobertura do core ≥ 80%; teste do ciclo da Setes confirma 2026-W44 = A, W45 = B, W48 = A; teste de isolamento verde.
 
+#### Desenho da F2 (proposta de 2026-11-05 — aguardando o Valdo)
+
+O §8 não diz quais transições de status valem. Proposta (os nomes de status são os do §5):
+
+**Ideia**
+
+| De | Para | Quando |
+| --- | --- | --- |
+| capturada | classificada | a IA classificou (job `classificar_ideia`, F4) ou alguém preencheu o pilar por `ideas_update` |
+| capturada, classificada | descartada | `/descartar` no bot ou `ideas_update` |
+| capturada, classificada | usada | `ideas_merge`: as originais viram `usada` com `merged_tb_idea_id` |
+| classificada | em_pauta | `posts_create_draft` liga a ideia a um post |
+| em_pauta | classificada | o post ligado é descartado — a ideia volta para o banco |
+| em_pauta | usada | o post ligado é publicado (Etapa 3); na Etapa 1 a ideia fica `em_pauta` |
+| descartada | capturada | desfazer o descarte (`ideas_update`); a IA classifica de novo |
+| usada | — | final |
+
+**Post** (editar um post que já saiu de `rascunho` faz `versao + 1` e volta para `rascunho` — §7 `posts_update`)
+
+| De | Para | Quando |
+| --- | --- | --- |
+| rascunho | aguardando_aprovacao | enviado para aprovação (Etapa 2) |
+| rascunho, aguardando_aprovacao, falhou | descartado | descartado |
+| aguardando_aprovacao | aprovado / rascunho | botão Aprovar / Ajustar (Etapa 2) |
+| aprovado | agendado | entrou na fila de publicação (Etapa 3) |
+| agendado | publicado / falhou | resultado da publicação (Etapa 3) |
+| falhou | agendado | nova tentativa |
+| aguardando_aprovacao, aprovado, agendado, falhou | rascunho | editado (`versao + 1`) |
+| publicado, descartado | — | finais |
+
+**Semana:** `aberta → pronta` (`week_mark_ready`), `pronta → aprovada` (Etapa 2), `pronta → aberta` (um post da semana foi descartado ou voltou a rascunho).
+
+**Serviços** (todos com `TenantContext`; regras só no core, D-M7): `ConfigService` (versão ativa, cache em memória de 60 s por tenant, invalidado quando a config muda pela CLI do mesmo processo); `IdeiaService`, `PostService` e `SemanaService` (as transições acima numa função pura por entidade, recusa com mensagem clara); ciclo da semana = `(semanas ISO entre a âncora e a semana) mod nº de ciclos`; `UsoService` (grava `tb_usage` e confere `limites.ideias_mes` e `limites.posts_semana`); `DecisaoLogService` (grava `tb_decision_log` em toda decisão de IA). Ids por `nextId` sob a trava do cliente (D-M21).
+
 ### F3 — Captura (bot do Telegram)
 - Webhook com verificação do cabeçalho `X-Telegram-Bot-Api-Secret-Token`.
 - `/vincular CÓDIGO` liga o chat ao tenant (código de uso único, comparado por hash); chat sem vínculo recebe só a instrução de vínculo e nada é gravado.
@@ -372,8 +406,8 @@ Templates e imagens, botões de aprovação, publicação no Instagram, métrica
 
 | Fase | Status | Observação |
 | --- | --- | --- |
-| F1 Fundação multi-cliente | **concluída e ajustada ao padrão — aguardando "ok"** (2026-11-05) | Ajuste BASE.E2 feito (D-M20 a D-M23): build, lint e 64 testes verdes, cobertura 97,98% de linhas, em MariaDB 10.4.20 com Node 22. Falta rodar no MySQL 8 do Valdo. |
-| F2 Core e consumo | pendente | |
+| F1 Fundação multi-cliente | **concluída — "ok" do Valdo em 2026-11-05** | Ajuste BASE.E2 feito (D-M20 a D-M23): build, lint e 64 testes verdes, cobertura 97,98% de linhas, em MariaDB 10.4.20 com Node 22. O "ok" veio sem resultado no MySQL 8: a BASE.E1.P1.T3 segue aberta (ação do Valdo); D-E2-1…7 aceitas com o "ok". |
+| F2 Core e consumo | **desenho proposto — aguardando o Valdo** (2026-11-05) | Transições de ideia, post e semana em §8 "Desenho da F2" |
 | F3 Captura | pendente | |
 | F4 Orquestrador | pendente | |
 | F5 MCP | pendente | |
@@ -383,7 +417,7 @@ Próximo passo (2026-11-05): as perguntas que travavam a casa estão decididas �
 
 1. ✅ **Ajuste ao padrão (BASE.E2.P1.T2)** — FEITO em 2026-11-05 (relatório abaixo). Era: refazer a migração 0001, os repositórios, o `TenantAdminService` e os testes conforme D-M20 (nomes `tb_` em inglês, `created_at`/`updated_at`), D-M21 (id gerado pelo sistema; `AUTO_INCREMENT` só no consumo e no log de decisões), D-M22 (`tb_tenant` / `tb_tenant_id`) e D-M23 (purge = anonimizar + teste-cerca de classificação das colunas). Reescrever o §5 com o modelo novo. Ainda não há dado real: a 0001 pode ser reescrita no lugar (nenhum banco fora dos de teste a aplicou).
 2. **Validação no MySQL 8 (BASE.E1.P1.T3)** — ação do Valdo, de preferência UMA vez, já com a 0001 nova. Nesta máquina falta: Node 22 LTS (o 21.7.3 daqui faz o `pnpm install` pular a peça nativa do vitest e o `pnpm test` não abre) e um MySQL 8 (o serviço `mysql` local é o MariaDB 10.4.20 do XAMPP). Conferido em 05/11: `pnpm install --frozen-lockfile`, `build` e `lint` passam aqui.
-3. **"ok" da F1** → F2.
+3. ✅ **"ok" da F1** (Valdo, 2026-11-05) → F2: desenho proposto no §8; código depois da resposta do Valdo.
 4. Remoto PRIVADO no GitHub (só com o "sim" do Valdo) e espelho na Infra-IA (BASE.E3.P1.T3). Perguntado em 2026-11-05 depois do BASE.E2: Valdo respondeu "Ainda não" — o código segue só neste disco.
 
 **Como rodar a suíte nesta máquina sem instalar nada** (enquanto o Node 22 LTS não estiver instalado): `npx -y -p node@22 -p pnpm@10.28.0 -c "pnpm install --frozen-lockfile --force && pnpm build && pnpm test"` com `MARKETING_TEST_DB_URL` apontando para um banco descartável.
