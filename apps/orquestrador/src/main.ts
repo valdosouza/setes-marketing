@@ -1,0 +1,69 @@
+import 'dotenv/config';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { Telegram } from '@setes/captura/telegram';
+import { createMarketingPool, parseMarketingEnv } from '@setes/marketing-core';
+import { criarFila } from './fila.js';
+import { criarProvedores } from './provedores.js';
+import { configurarClassificador } from './classificador-config.js';
+
+const dinheiro = z.string().trim().min(1).pipe(z.coerce.number().finite().nonnegative().max(500));
+const esquema = z.object({
+  OPENAI_API_KEY: z.string().trim().min(1),
+  TELEGRAM_BOT_TOKEN: z.string().regex(/^\d+:[A-Za-z0-9_-]+$/),
+  WHISPER_USD_MINUTO: dinheiro
+});
+
+async function main() {
+  const env = parseMarketingEnv(process.env);
+  const config = esquema.parse(process.env);
+  const classificador = configurarClassificador(process.env);
+  const pool = createMarketingPool(env);
+  let fila: ReturnType<typeof criarFila> | undefined;
+  try {
+    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 3');
+    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0003 pendente');
+    const provedores = criarProvedores({
+      raizMidia: env.MARKETING_MEDIA_ROOT, openaiKey: config.OPENAI_API_KEY,
+      whisperUsdMinuto: config.WHISPER_USD_MINUTO, classificador
+    });
+    const ativa = criarFila({
+      pool, redis: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
+      prefixo: 'setes-marketing-' + createHash('sha256').update(env.DB_DATABASE).digest('hex').slice(0, 16),
+      provedores, canal: new Telegram(config.TELEGRAM_BOT_TOKEN)
+    });
+    fila = ativa;
+    await Promise.all([ativa.worker.waitUntilReady(), ativa.queue.waitUntilReady()]);
+    let emAndamento: Promise<void> | undefined;
+    const disparar = () => {
+      emAndamento ??= ativa.agendarPendentes()
+        .catch(() => { console.error('Falha ao localizar tarefas pendentes'); })
+        .finally(() => { emAndamento = undefined; });
+    };
+    const timer = setInterval(disparar, 2000);
+    let fechando = false;
+    const fechar = () => {
+      if (fechando) return;
+      fechando = true;
+      clearInterval(timer);
+      void Promise.resolve(emAndamento).then(() => ativa.fechar()).finally(() => pool.end())
+        .catch(() => { process.exitCode = 1; });
+    };
+    process.once('SIGINT', fechar);
+    process.once('SIGTERM', fechar);
+    disparar();
+    console.log('Orquestrador de marketing iniciado com classificador ' + classificador.provedor);
+  } catch (error) {
+    try { await fila?.fechar(); } finally { await pool.end(); }
+    throw error;
+  }
+}
+
+main().catch((error: unknown) => {
+  if (error instanceof z.ZodError) {
+    console.error('Configuração inválida em ' + error.issues.map((issue) => issue.path.join('.')).join(', '));
+  } else {
+    console.error('Falha ao iniciar o orquestrador. Confira MySQL, migração 0003, Redis e tarifas configuradas.');
+  }
+  process.exitCode = 1;
+});

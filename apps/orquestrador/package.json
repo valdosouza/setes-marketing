@@ -1,0 +1,16 @@
+{
+  "name": "@setes/orquestrador",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@setes/captura": "workspace:*",
+    "@setes/marketing-core": "workspace:*",
+    "bullmq": "6.7.10",
+    "ioredis": "6.0.0",
+    "dotenv": "16.5.0",
+    "zod": "3.25.76"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@setes/admin-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@setes/marketing-core": "workspace:*",
+    "dotenv": "16.5.0"
+  }
+}

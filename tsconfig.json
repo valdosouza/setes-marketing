@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/marketing-core" },
+    { "path": "./apps/admin-cli" },
+    { "path": "./apps/captura" },
+    { "path": "./apps/orquestrador" },
+    { "path": "./mcps/ideias" }
+  ]
+}

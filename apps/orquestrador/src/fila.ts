@@ -1,0 +1,201 @@
+import { DelayedError, Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
+import { z } from 'zod';
+import type { MarketingPool, CanalMensagem, Tarefa } from '@setes/marketing-core';
+import { ProcessamentoService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
+import type { Provedores } from './provedores.js';
+
+const id = z.number().int().positive().max(2_147_483_647);
+const tarefaSchema = z.union([
+  z.object({ tipo: z.enum(['transcrever', 'classificar_ideia']), tenant_id: id, id, revisao: id }),
+  z.object({ tipo: z.literal('enviar_resumo_semana'), tenant_id: id, semana: z.string().regex(/^\d{4}-W\d{2}$/), revisao: id })
+]);
+const jobSchema = z.union([
+  tarefaSchema, z.object({ tipo: z.literal('notificar_falha'), tenant_id: id, tarefa: tarefaSchema })
+]);
+const queueName = 'marketing';
+
+function jobId(tarefa: Tarefa): string {
+  const alvo = tarefa.tipo === 'enviar_resumo_semana' ? tarefa.semana : tarefa.id;
+  return [tarefa.tipo, tarefa.tenant_id, alvo, tarefa.revisao].join('-');
+}
+
+export function conexaoRedis(redisUrl: string, worker: boolean): ConnectionOptions {
+  const url = new URL(redisUrl);
+  const db = url.pathname.slice(1) || '0';
+  if (!['redis:', 'rediss:'].includes(url.protocol) || !/^\d{1,2}$/.test(db)) throw new Error('REDIS_URL inválida');
+  return {
+    host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port || 6379), db: Number(db),
+    ...(url.username ? { username: decodeURIComponent(url.username) } : {}),
+    ...(url.password ? { password: decodeURIComponent(url.password) } : {}),
+    ...(url.protocol === 'rediss:' ? { tls: {} } : {}),
+    maxRetriesPerRequest: worker ? null : 1
+  };
+}
+
+async function executarComTrava<T>(pool: MarketingPool, idTenant: number, executar: () => Promise<T>) {
+  const connection = await pool.getConnection();
+  let descartarSessao = true;
+  try {
+    const chave = "CONCAT('sm-worker-', LEFT(SHA2(DATABASE(),256),32), '-', ?)";
+    const sql = 'SELECT GET_LOCK(' + chave + ', 0) AS ok';
+    const [rows] = await connection.execute(sql, [String(idTenant)]);
+    const resultado = z.array(z.object({ ok: z.number().nullable() })).parse(rows)[0]?.ok;
+    if (resultado === 0) {
+      descartarSessao = false;
+      return { ocupado: true } as const;
+    }
+    if (resultado !== 1) throw new Error('Trava de processamento indisponível');
+    try {
+      return { ocupado: false, valor: await executar() } as const;
+    } finally {
+      // Encerrar a sessão também libera a trava em caso de falha de conexão.
+      await connection.execute('DO RELEASE_LOCK(' + chave + ')', [String(idTenant)]);
+      descartarSessao = false;
+    }
+  } finally {
+    if (descartarSessao) connection.destroy();
+    else connection.release();
+  }
+}
+
+function blocosResumo(semana: string, posts: { dia: string; serie: string; tema: string }[]): string[] {
+  const blocos: string[] = [];
+  const titulo = 'Resumo da semana ' + semana;
+  let atual = titulo;
+  for (const post of posts) {
+    const linha = '\n' + post.dia + ' · ' + post.serie + ' · ' + post.tema;
+    if (atual.length + linha.length > 3900) {
+      blocos.push(atual);
+      atual = titulo;
+    }
+    atual += linha;
+  }
+  blocos.push(atual);
+  return blocos;
+}
+
+export function criarFila(opcoes: {
+  pool: MarketingPool; redis: string; prefixo: string; provedores: Provedores; canal: Pick<CanalMensagem, 'enviar'>;
+  atrasoMs?: number;
+  erro?: (mensagem: string) => void;
+}) {
+  const service = new ProcessamentoService(opcoes.pool);
+  const atraso = opcoes.atrasoMs ?? 2000;
+  const defaults = {
+    attempts: 3, backoff: { type: 'exponential', delay: atraso },
+    removeOnComplete: true, removeOnFail: { age: 86_400 }, stackTraceLimit: 0
+  };
+  const reportar = opcoes.erro ?? ((mensagem: string) => console.error(mensagem));
+  const queue = new Queue(queueName, {
+    prefix: opcoes.prefixo, connection: conexaoRedis(opcoes.redis, false), defaultJobOptions: defaults
+  });
+  queue.on('error', () => reportar('Redis indisponível para agendar tarefas'));
+
+  async function agendar(tarefa: Tarefa) {
+    await queue.add(tarefa.tipo, tarefa, { jobId: jobId(tarefa) });
+  }
+
+  async function enviar(tarefa: Tarefa, textos: string[], somenteAprovadores: boolean) {
+    const context = TenantContext.create(tarefa.tenant_id);
+    for (const chat of await service.chats(context, somenteAprovadores)) {
+      for (const texto of textos) await opcoes.canal.enviar(chat, texto);
+    }
+  }
+
+  async function processar(tarefa: Tarefa, context: TenantContext) {
+    if (tarefa.tipo === 'enviar_resumo_semana') {
+      const posts = await service.resumo(context, tarefa);
+      if (!posts) return;
+      await enviar(tarefa, blocosResumo(tarefa.semana, posts), false);
+      await service.finalizar(context, tarefa, false);
+      return;
+    }
+
+    if (tarefa.tipo === 'transcrever') {
+      const ideia = await service.preparar(context, tarefa);
+      if (!ideia) return;
+      if (!ideia.caminho) throw new UnrecoverableError('Áudio indisponível');
+      const resposta = await opcoes.provedores.transcrever(context.tenantId, ideia.caminho);
+      const texto = resposta.texto.trim().slice(0, 16_000);
+      const gravada = await service.registrarTranscricao(context, tarefa, texto, resposta.consumo);
+      if (!texto) throw new UnrecoverableError('Áudio sem transcrição');
+      if (gravada) await agendar({ ...tarefa, tipo: 'classificar_ideia' });
+      return;
+    }
+
+    for (;;) {
+      const ideia = await service.preparar(context, tarefa);
+      if (!ideia) return;
+      if (ideia.falhas >= 2) throw new UnrecoverableError('Classificação inválida após duas tentativas');
+      const texto = ideia.texto?.trim() ?? '';
+      // Uma legenda escrita já representa a ideia e evita enviar a foto ao provedor.
+      const imagem = !texto && ideia.tipo === 'imagem' && ideia.caminho
+        ? { tenantId: context.tenantId, caminho: ideia.caminho } : undefined;
+      if (!texto && !imagem) throw new UnrecoverableError('Ideia sem conteúdo para classificar');
+      const resposta = await opcoes.provedores.classificar(ideia.config, texto, ideia.falhas > 0, imagem);
+      const resultado = await service.registrarClassificacao(context, tarefa, resposta.dados, resposta.consumo, ideia.config);
+      if (resultado !== 'inválida') return;
+    }
+  }
+
+  const worker = new Worker(queueName, async (job, token) => {
+    const parse = jobSchema.safeParse(job.data);
+    if (!parse.success) throw new UnrecoverableError('Tarefa inválida');
+    const dados = parse.data;
+    const context = TenantContext.create(dados.tenant_id);
+    if (dados.tipo === 'notificar_falha' && dados.tarefa.tenant_id !== dados.tenant_id) {
+      throw new UnrecoverableError('Cliente divergente na tarefa de aviso');
+    }
+    const status = await executarComTrava(opcoes.pool, context.tenantId, async () => {
+      if (!(await service.ativo(context))) return;
+      if (dados.tipo === 'notificar_falha') {
+        const tarefa = dados.tarefa;
+        const alvo = tarefa.tipo === 'enviar_resumo_semana' ? tarefa.semana : 'ideia #' + tarefa.id;
+        try { await enviar(tarefa, ['Falha no processamento de ' + alvo + ' (' + tarefa.tipo + ').'], true); }
+        catch { throw new Error('Falha ao enviar aviso aos aprovadores'); }
+        return;
+      }
+      try {
+        await processar(dados, context);
+      } catch (error) {
+        const permanente = error instanceof UnrecoverableError || error instanceof LimiteIdeiasAtingido;
+        const final = permanente || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        if (final && await service.ativo(context)) {
+          await queue.add('notificar_falha', { tipo: 'notificar_falha', tenant_id: dados.tenant_id, tarefa: dados }, {
+            jobId: 'aviso-' + jobId(dados), removeOnComplete: { age: 86_400 }
+          });
+          await service.finalizar(context, dados, true);
+        }
+        const mensagem = 'Falha no processamento ' + dados.tipo;
+        if (permanente) throw new UnrecoverableError(mensagem);
+        throw new Error(mensagem);
+      }
+    });
+    if (status.ocupado) {
+      await job.moveToDelayed(Date.now() + atraso, token);
+      throw new DelayedError();
+    }
+  }, { prefix: opcoes.prefixo, connection: conexaoRedis(opcoes.redis, true), concurrency: 3 });
+
+  worker.on('error', () => reportar('Orquestrador indisponível'));
+  worker.on('failed', (job) => {
+    if (job) reportar('Tarefa do orquestrador falhou (tentativa ' + job.attemptsMade + ')');
+  });
+
+  return {
+    queue, worker,
+    async agendarPendentes() {
+      for (const context of await service.clientesAtivos()) {
+        const tarefas = await service.pendentes(context);
+        if (tarefas.length) {
+          await queue.addBulk(tarefas.map((tarefa) => ({
+            name: tarefa.tipo, data: tarefa, opts: { jobId: jobId(tarefa) }
+          })));
+        }
+      }
+    },
+    async fechar() {
+      try { await worker.close(); } finally { await queue.close(); }
+    }
+  };
+}

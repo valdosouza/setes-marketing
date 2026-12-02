@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - apps/*
+  - mcps/*
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false

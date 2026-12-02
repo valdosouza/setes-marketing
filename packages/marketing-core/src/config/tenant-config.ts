@@ -1,0 +1,119 @@
+import { z } from 'zod';
+import { inicioSemanaIso } from '../editorial/calendario.js';
+
+const identifierSchema = z.string().trim().min(1);
+const formatSchema = z.enum(['reel', 'carrossel', 'story', 'trial_reel']);
+
+const TenantConfigSchema = z
+  .object({
+    schema_version: z.number().int().positive(),
+    marca: z.object({
+      nome: z.string().trim().min(1),
+      descricao_curta: z.string(),
+      site: z.string(),
+      whatsapp_comercial: z.string()
+    }),
+    voz: z.object({ perfil_markdown: z.string().min(1) }),
+    pilares: z.array(
+      z.object({
+        id: identifierSchema,
+        nome: z.string().trim().min(1),
+        peso_percentual: z.number().int().min(0).max(100),
+        publicos: z.array(identifierSchema).default([])
+      })
+    ).min(1),
+    publicos: z.array(
+      z.object({ id: identifierSchema, nome: z.string().trim().min(1) })
+    ).min(1),
+    series: z.array(
+      z.object({
+        id: identifierSchema,
+        nome: z.string().trim().min(1),
+        pilar_id: identifierSchema,
+        formato: formatSchema
+      })
+    ).min(1),
+    rodizio: z.object({
+      ancora_semana_iso: z.string().refine((semana) => {
+        try {
+          inicioSemanaIso(semana);
+          return true;
+        } catch {
+          return false;
+        }
+      }, 'Semana ISO inválida'),
+      ciclos: z.array(
+        z.object({
+          rotulo: identifierSchema,
+          nome: z.string().trim().min(1),
+          pilares_foco: z.array(identifierSchema)
+        })
+      ).min(1)
+    }),
+    semana_padrao: z.array(
+      z.object({
+        dia: identifierSchema,
+        formatos: z.array(formatSchema).min(1),
+        papel: z.enum(['conhecimento', 'dor', 'produto', 'prova'])
+      })
+    ).min(1),
+    palavras_chave: z.array(
+      z.object({ palavra: identifierSchema, destino: z.string().trim().min(1) })
+    ),
+    horarios: z.object({
+      montar_semana: z.object({ dia: identifierSchema, hora: z.string().regex(/^\d{2}:\d{2}$/) }),
+      publicacao: z.array(
+        z.object({ dia: identifierSchema, hora: z.string().regex(/^\d{2}:\d{2}$/) })
+      )
+    }),
+    limites: z.object({
+      ideias_mes: z.number().int().positive().nullable(),
+      posts_semana: z.number().int().positive().nullable()
+    })
+  })
+  .superRefine((config, context) => {
+    const ids = new Set<string>();
+    for (const pillar of config.pilares) {
+      if (ids.has(pillar.id)) {
+        context.addIssue({ code: 'custom', path: ['pilares'], message: 'ids de pilares repetidos' });
+      }
+      ids.add(pillar.id);
+    }
+
+    const publicIds = new Set(config.publicos.map((item) => item.id));
+    const pillarIds = new Set(config.pilares.map((item) => item.id));
+    const seriesIds = new Set<string>();
+    for (const series of config.series) {
+      if (seriesIds.has(series.id)) {
+        context.addIssue({ code: 'custom', path: ['series'], message: 'ids de séries repetidos' });
+      }
+      seriesIds.add(series.id);
+      if (!pillarIds.has(series.pilar_id)) {
+        context.addIssue({ code: 'custom', path: ['series'], message: 'série aponta para pilar inexistente' });
+      }
+    }
+
+    const totalWeight = config.pilares.reduce((total, item) => total + item.peso_percentual, 0);
+    if (totalWeight !== 100) {
+      context.addIssue({ code: 'custom', path: ['pilares'], message: 'pesos dos pilares devem somar 100%' });
+    }
+
+    for (const pillar of config.pilares) {
+      for (const audience of pillar.publicos) {
+        if (!publicIds.has(audience)) {
+          context.addIssue({ code: 'custom', path: ['pilares'], message: 'pilar aponta para público inexistente' });
+        }
+      }
+    }
+
+    for (const cycle of config.rodizio.ciclos) {
+      for (const pillar of cycle.pilares_foco) {
+        if (!pillarIds.has(pillar)) {
+          context.addIssue({ code: 'custom', path: ['rodizio'], message: 'ciclo aponta para pilar inexistente' });
+        }
+      }
+    }
+  });
+
+export { TenantConfigSchema };
+export type TenantConfig = z.infer<typeof TenantConfigSchema>;

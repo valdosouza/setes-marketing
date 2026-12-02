@@ -1,0 +1,27 @@
+{
+  "texto": {
+    "update_id": 80001,
+    "message": { "message_id": 11, "date": 1795813200, "chat": { "id": 715001, "type": "private" }, "text": "Uma ideia sobre emissão fiscal" }
+  },
+  "voz": {
+    "update_id": 80002,
+    "message": { "message_id": 12, "date": 1795813201, "chat": { "id": 715001, "type": "private" }, "voice": { "duration": 5, "mime_type": "audio/ogg", "file_id": "voz-simulada", "file_unique_id": "voz-unica", "file_size": 4 } }
+  },
+  "audio": {
+    "update_id": 80003,
+    "message": { "message_id": 13, "date": 1795813202, "chat": { "id": 715001, "type": "private" }, "audio": { "duration": 9, "mime_type": "audio/mpeg", "file_id": "audio-simulado", "file_unique_id": "audio-unico", "file_size": 4 } }
+  },
+  "foto": {
+    "update_id": 80004,
+    "message": {
+      "message_id": 14,
+      "date": 1795813203,
+      "chat": { "id": 715001, "type": "private" },
+      "caption": "Legenda da foto",
+      "photo": [
+        { "file_id": "foto-grande", "file_unique_id": "grande-unica", "width": 640, "height": 480, "file_size": 4 },
+        { "file_id": "foto-pequena", "file_unique_id": "pequena-unica", "width": 80, "height": 60, "file_size": 2 }
+      ]
+    }
+  }
+}

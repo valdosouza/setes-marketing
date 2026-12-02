@@ -1,0 +1,83 @@
+{
+  "tenant": {
+    "id": 1,
+    "nome": "Setes",
+    "slug": "setes",
+    "status": "ativo",
+    "plano": "interno",
+    "fuso": "America/Sao_Paulo"
+  },
+  "config": {
+    "schema_version": 1,
+    "marca": {
+      "nome": "Setes",
+      "descricao_curta": "Tecnologia para negócios e software houses",
+      "site": "",
+      "whatsapp_comercial": ""
+    },
+    "voz": {
+      "perfil_markdown": "Valdo, da Setes: direto, didático e prático, conectando IA, fiscal, produto e bastidores de modernização."
+    },
+    "pilares": [
+      { "id": "ia", "nome": "IA no mundo real", "peso_percentual": 30, "publicos": ["lojista", "software_house", "dev"] },
+      { "id": "fiscal", "nome": "Reforma tributária e fiscal", "peso_percentual": 20, "publicos": ["lojista", "software_house"] },
+      { "id": "produto", "nome": "Produto em ação", "peso_percentual": 25, "publicos": ["lojista", "software_house"] },
+      { "id": "bastidores", "nome": "Bastidores da modernização", "peso_percentual": 15, "publicos": ["software_house", "dev"] },
+      { "id": "projeto", "nome": "Projeto do zero", "peso_percentual": 10, "publicos": ["software_house", "dev"] }
+    ],
+    "publicos": [
+      { "id": "lojista", "nome": "Lojista" },
+      { "id": "software_house", "nome": "Software house" },
+      { "id": "dev", "nome": "Desenvolvedor" }
+    ],
+    "series": [
+      { "id": "pilula_ia", "nome": "Pílula de IA", "pilar_id": "ia", "formato": "reel" },
+      { "id": "prompt_semana", "nome": "Prompt da semana", "pilar_id": "ia", "formato": "carrossel" },
+      { "id": "reforma_60", "nome": "Reforma em 60 segundos", "pilar_id": "fiscal", "formato": "reel" },
+      { "id": "nota_sem_susto", "nome": "Nota sem susto", "pilar_id": "fiscal", "formato": "carrossel" },
+      { "id": "um_dia_loja", "nome": "Um dia na loja", "pilar_id": "produto", "formato": "reel" },
+      { "id": "funciona_assim", "nome": "Funciona assim", "pilar_id": "produto", "formato": "carrossel" },
+      { "id": "diario_migracao", "nome": "Diário da migração", "pilar_id": "bastidores", "formato": "reel" },
+      { "id": "legado_ia", "nome": "Legado com IA", "pilar_id": "bastidores", "formato": "carrossel" },
+      { "id": "zero_contrato", "nome": "Do zero ao contrato", "pilar_id": "projeto", "formato": "reel" }
+    ],
+    "rodizio": {
+      "ancora_semana_iso": "2026-W44",
+      "ciclos": [
+        { "rotulo": "A", "nome": "Fiscal + produto", "pilares_foco": ["fiscal", "produto"] },
+        { "rotulo": "B", "nome": "IA em legado", "pilares_foco": ["ia", "bastidores"] },
+        { "rotulo": "C", "nome": "Segmento do mês", "pilares_foco": ["produto", "projeto"] },
+        { "rotulo": "D", "nome": "IA para quem constrói", "pilares_foco": ["ia", "projeto"] }
+      ]
+    },
+    "semana_padrao": [
+      { "dia": "segunda", "formatos": ["reel"], "papel": "conhecimento" },
+      { "dia": "terça", "formatos": ["trial_reel"], "papel": "conhecimento" },
+      { "dia": "quarta", "formatos": ["carrossel"], "papel": "dor" },
+      { "dia": "quinta", "formatos": ["reel"], "papel": "produto" },
+      { "dia": "sexta", "formatos": ["carrossel", "reel"], "papel": "prova" }
+    ],
+    "palavras_chave": [
+      { "palavra": "NOTA", "destino": "conversa comercial sobre emissão fiscal" },
+      { "palavra": "DEMO", "destino": "demonstração do produto" },
+      { "palavra": "LEGADO", "destino": "conversa sobre modernização" },
+      { "palavra": "PROMPT", "destino": "conteúdo de IA" },
+      { "palavra": "PROJETO", "destino": "projeto sob medida" },
+      { "palavra": "WEB", "destino": "ERP web" }
+    ],
+    "horarios": {
+      "montar_semana": { "dia": "quinta", "hora": "09:00" },
+      "publicacao": [
+        { "dia": "segunda", "hora": "07:45" },
+        { "dia": "terça", "hora": "12:15" },
+        { "dia": "quarta", "hora": "07:45" },
+        { "dia": "quinta", "hora": "07:45" },
+        { "dia": "sexta", "hora": "07:45" }
+      ]
+    },
+    "limites": {
+      "ideias_mes": null,
+      "posts_semana": null
+    }
+  }
+}
