@@ -1,0 +1,172 @@
+/* Moldes das artes do Instagram da Setes.
+   Medidas em px na arte real (1080 px de largura). Cores, espaços, raios e medidas vêm dos tokens.
+   O texto usa as classes de estilo dos tokens (gancho, titulo, corpo, apoio, selo, codigo...). */
+
+/* Reserva: só vale se a folha dos tokens não trouxer a classe do estilo. */
+:where(.gancho-reel) { font-family: var(--font-display); font-size: 128px; line-height: .98; font-weight: 800; letter-spacing: -0.01em; }
+:where(.gancho) { font-family: var(--font-display); font-size: 112px; line-height: 1; font-weight: 800; letter-spacing: -0.01em; }
+:where(.palavra-chave) { font-family: var(--font-display); font-size: 104px; line-height: 1; font-weight: 800; letter-spacing: 0.02em; }
+:where(.titulo) { font-family: var(--font-display); font-size: 72px; line-height: 1.05; font-weight: 700; letter-spacing: -0.01em; }
+:where(.selo) { font-family: var(--font-display); font-size: 28px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; }
+:where(.corpo) { font-family: var(--font-sans); font-size: 40px; line-height: 1.35; font-weight: 400; }
+:where(.apoio) { font-family: var(--font-sans); font-size: 30px; line-height: 1.25; font-weight: 500; }
+:where(.codigo) { font-family: var(--font-mono); font-size: 32px; line-height: 1.45; font-weight: 400; }
+
+/* A arte */
+.arte, .arte *, .arte *::before, .arte *::after { box-sizing: border-box; }
+.arte {
+  position: relative;
+  width: var(--arte-largura);
+  height: var(--carrossel-altura);
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  --accent: var(--accent-ia);
+}
+.arte--reel { height: var(--reel-altura); }
+:where(.arte) :where(h1, h2, p, pre, ul) { margin: 0; }
+
+/* O pilar escolhe a cor de destaque */
+[data-pilar="ia"] { --accent: var(--accent-ia); }
+[data-pilar="fiscal"] { --accent: var(--accent-fiscal); }
+[data-pilar="produto"] { --accent: var(--accent-produto); }
+[data-pilar="bastidores"] { --accent: var(--accent-bastidores); }
+[data-pilar="projeto"] { --accent: var(--accent-projeto); }
+
+/* Área de conteúdo: dentro da margem de segurança, acima do rodapé */
+.arte__conteudo {
+  position: absolute;
+  top: var(--margem-segura);
+  left: var(--margem-segura);
+  right: var(--margem-segura);
+  bottom: calc(var(--faixa-rodape) + var(--respiro));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.arte--sem-rodape .arte__conteudo { bottom: var(--margem-segura); }
+.arte--reel .arte__conteudo {
+  top: calc((var(--reel-altura) - var(--reel-area-central)) / 2 + var(--margem-segura));
+  bottom: calc((var(--reel-altura) - var(--reel-area-central)) / 2 + var(--margem-segura));
+}
+
+/* Selo da série */
+.selo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: var(--selo-altura);
+  padding: 0 var(--respiro-curto);
+  border-radius: var(--raio-selo);
+  background: var(--accent);
+  color: var(--on-accent);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Destaques na cor do pilar */
+.destaque { color: var(--accent); }
+.barra {
+  flex: none;
+  width: var(--barra-largura);
+  height: var(--barra-espessura);
+  border-radius: var(--raio-barra);
+  background: var(--accent);
+}
+
+/* Gancho (capas): fica na base da área de conteúdo, com a barra embaixo */
+.arte__gancho { margin-top: auto; text-wrap: balance; }
+.arte__gancho + .barra { margin-top: var(--respiro); }
+
+/* Título e corpo (slides): barra, título, texto. O bloco fica centrado entre o selo e o rodapé. */
+.selo + .barra { margin-top: auto; }
+.arte__titulo { margin-top: var(--respiro); text-wrap: balance; }
+.arte__corpo { margin-top: var(--respiro-curto); color: var(--ink-body); }
+.arte__corpo:last-child, .janela:last-child, .lista:last-child { margin-bottom: auto; }
+
+/* Moldura de janela: código, prompt ou tela do ERP */
+.janela {
+  align-self: stretch;
+  margin-top: var(--respiro);
+  overflow: hidden;
+  border: 2px solid var(--rule);
+  border-radius: var(--raio-janela);
+  background: var(--surface);
+}
+.janela__barra {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 72px;
+  padding: 0 var(--respiro-curto);
+  border-bottom: 2px solid var(--rule);
+  color: var(--ink-body);
+}
+.janela__barra i { width: 20px; height: 20px; border-radius: 50%; background: var(--rule); }
+.janela__barra span { margin-left: 10px; }
+.janela__corpo { padding: 36px; white-space: pre-wrap; color: var(--ink); }
+.janela__tela { display: block; width: 100%; height: auto; }
+
+/* Checklist */
+.lista {
+  align-self: stretch;
+  margin-top: var(--respiro);
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--respiro);
+}
+.lista li { display: flex; align-items: center; gap: var(--respiro-curto); color: var(--ink); }
+.lista__marca {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--selo-altura);
+  height: var(--selo-altura);
+  border-radius: var(--raio-marcador);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.lista__marca svg { width: 40px; height: 40px; }
+
+/* Slide final: palavra-chave e assinatura com a marca completa */
+.arte__chave { margin-top: var(--respiro-curto); color: var(--accent); }
+.arte__assinatura {
+  align-self: stretch;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--respiro);
+}
+.marca-cartao {
+  flex: none;
+  padding: var(--respiro-curto) var(--respiro);
+  border-radius: var(--raio-marca);
+  background: var(--logo-card);
+}
+.marca-cartao img { display: block; height: var(--marca-altura); width: auto; }
+.arte__assinatura p + p { color: var(--ink-body); }
+
+/* Linha de assinatura da capa de Reel: símbolo e @setes dentro da área central */
+.arte__marca-linha { margin-top: var(--respiro); display: flex; align-items: center; gap: var(--respiro-curto); }
+.arte__marca-linha img { width: var(--simbolo-rodape); height: var(--simbolo-rodape); }
+
+/* Rodapé */
+.arte__rodape {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--faixa-rodape);
+  padding: 0 var(--margem-segura);
+  display: flex;
+  align-items: center;
+  gap: var(--respiro-curto);
+  background: var(--footer);
+  color: var(--on-footer);
+}
+.arte__rodape img { flex: none; width: var(--simbolo-rodape); height: var(--simbolo-rodape); }
+.arte__pagina, .arte__segue { margin-left: auto; }
+.arte__pagina + .arte__segue { margin-left: var(--respiro); }

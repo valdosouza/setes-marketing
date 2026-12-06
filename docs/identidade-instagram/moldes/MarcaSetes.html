@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Marca · identidade do Instagram da Setes</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../moldes.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700;800&family=Roboto+Mono:wght@400;500&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch; background: var(--surface); }
+  .quadro { flex: none; height: 200px; display: flex; align-items: center; justify-content: center; outline: 1px solid var(--rule); box-sizing: border-box; }
+  .quadro--marca { width: 324px; background: var(--ground); }
+  .quadro--marca .reduz { transform: scale(.5); }
+  .quadro--rodape { width: 324px; background: var(--ground); align-items: flex-end; overflow: hidden; }
+  .quadro--rodape .reduz { width: 648px; flex: none; transform: scale(.5); transform-origin: 50% 100%; position: relative; height: var(--faixa-rodape); }
+  .quadro--rodape .arte__rodape { padding: 0 var(--respiro); }
+  .quadro--perfil { width: 200px; background: var(--ground); }
+  .quadro--perfil img { width: 136px; height: 136px; border-radius: 50%; display: block; }
+</style></head><body>
+<div class="quadro quadro--marca" data-theme="marinho">
+  <div class="reduz"><div class="marca-cartao"><img src="../logos/setes-marca.png" alt="Setes gestão computacional"></div></div>
+</div>
+<div class="quadro quadro--rodape" data-theme="claro">
+  <div class="reduz">
+    <footer class="arte__rodape">
+      <img src="../logos/setes-simbolo.png" alt="">
+      <span class="apoio">@setes</span>
+      <span class="apoio arte__segue">arrasta →</span>
+    </footer>
+  </div>
+</div>
+<div class="quadro quadro--perfil" data-theme="claro">
+  <img src="../logos/setes-perfil.png" alt="Símbolo da Setes sobre fundo branco">
+</div>
+</body></html>

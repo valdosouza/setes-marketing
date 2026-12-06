@@ -1,0 +1,77 @@
+/* Identidade do Instagram da Setes: os valores de tokens.json como variáveis CSS e classes de texto.
+   Os dois arquivos dizem a mesma coisa: ao mudar um valor, mude nos dois. */
+
+/* Cores do tema claro (o padrão) */
+:root, [data-theme="claro"] {
+  --ground: #f2f4fc;
+  --surface: #ffffff;
+  --ink: #1b3a5f;
+  --ink-body: #4d5875;
+  --footer: #1b3a5f;
+  --on-footer: #ffffff;
+  --rule: #c9d0e6;
+  --logo-card: #ffffff;
+  --accent-ia: #2e6da4;
+  --accent-fiscal: #b5470f;
+  --accent-produto: #2e7d32;
+  --accent-bastidores: #7b3fa0;
+  --accent-projeto: #806000;
+  --on-accent: #ffffff;
+  --brand-navy: #1b3a5f;
+  --brand-blue: #2e6da4;
+  --brand-green: #3e9b4f;
+  --logo-green: #84b27b;
+  --logo-blue: #328eb9;
+}
+
+/* Cores que mudam no tema marinho */
+[data-theme="marinho"] {
+  --ground: #1b3a5f;
+  --surface: #12283f;
+  --ink: #ffffff;
+  --ink-body: #c5d3e6;
+  --footer: #12283f;
+  --rule: #3a587c;
+  --accent-ia: #7cc0f5;
+  --accent-fiscal: #ff9d5c;
+  --accent-produto: #84b27b;
+  --accent-bastidores: #d7a5ee;
+  --accent-projeto: #f2c94c;
+  --on-accent: #12283f;
+}
+
+/* Espaços, raios, medidas e famílias de fonte */
+:root {
+  --margem-segura: 80px;
+  --respiro: 48px;
+  --respiro-curto: 24px;
+  --story-livre: 250px;
+  --raio-selo: 32px;
+  --raio-janela: 28px;
+  --raio-marca: 24px;
+  --raio-marcador: 16px;
+  --raio-barra: 8px;
+  --arte-largura: 1080px;
+  --carrossel-altura: 1350px;
+  --reel-altura: 1920px;
+  --reel-area-central: 1350px;
+  --faixa-rodape: 132px;
+  --simbolo-rodape: 76px;
+  --selo-altura: 64px;
+  --barra-largura: 160px;
+  --barra-espessura: 16px;
+  --marca-altura: 136px;
+  --font-display: "Roboto Condensed", "Arial Narrow", sans-serif;
+  --font-sans: Roboto, system-ui, sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, monospace;
+}
+
+/* Estilos de texto */
+.gancho-reel { font-family: var(--font-display); font-size: 128px; line-height: 0.98; font-weight: 800; letter-spacing: -0.01em; }
+.gancho { font-family: var(--font-display); font-size: 112px; line-height: 1; font-weight: 800; letter-spacing: -0.01em; }
+.palavra-chave { font-family: var(--font-display); font-size: 104px; line-height: 1; font-weight: 800; letter-spacing: 0.02em; }
+.titulo { font-family: var(--font-display); font-size: 72px; line-height: 1.05; font-weight: 700; letter-spacing: -0.01em; }
+.selo { font-family: var(--font-display); font-size: 28px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; }
+.corpo { font-family: var(--font-sans); font-size: 40px; line-height: 1.35; font-weight: 400; }
+.apoio { font-family: var(--font-sans); font-size: 30px; line-height: 1.25; font-weight: 500; }
+.codigo { font-family: var(--font-mono); font-size: 32px; line-height: 1.45; font-weight: 400; }

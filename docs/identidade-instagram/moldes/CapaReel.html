@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Capa de Reel · identidade do Instagram da Setes</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../moldes.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700;800&family=Roboto+Mono:wght@400;500&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; background: var(--surface); }
+  .palco { flex: none; position: relative; width: 270px; height: 480px; overflow: hidden; outline: 1px solid var(--rule); }
+  .palco > .arte { transform: scale(.25); transform-origin: 0 0; }
+  /* Guia do corte do grid: só nesta página, fora da arte */
+  .guia { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--on-footer); opacity: .7; }
+  .guia--topo { top: 71px; }
+  .guia--base { top: 408px; }
+</style></head><body>
+<div class="palco">
+  <article class="arte arte--reel" data-theme="marinho" data-pilar="bastidores">
+    <div class="arte__conteudo">
+      <span class="selo">Diário da migração</span>
+      <h1 class="gancho-reel arte__gancho">Do desktop para a web: <span class="destaque">semana 1</span></h1>
+      <div class="barra"></div>
+      <div class="arte__marca-linha">
+        <img src="../logos/setes-simbolo.png" alt="">
+        <span class="apoio">@setes</span>
+      </div>
+    </div>
+  </article>
+  <div class="guia guia--topo"></div><div class="guia guia--base"></div>
+</div>
+<div class="palco">
+  <article class="arte arte--reel" data-theme="marinho" data-pilar="ia">
+    <div class="arte__conteudo">
+      <span class="selo">Pílula de IA</span>
+      <h1 class="gancho-reel arte__gancho">A IA erra menos <span class="destaque">com contexto</span></h1>
+      <div class="barra"></div>
+      <div class="arte__marca-linha">
+        <img src="../logos/setes-simbolo.png" alt="">
+        <span class="apoio">@setes</span>
+      </div>
+    </div>
+  </article>
+  <div class="guia guia--topo"></div><div class="guia guia--base"></div>
+</div>
+</body></html>
