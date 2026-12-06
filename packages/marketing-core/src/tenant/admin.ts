@@ -2,10 +2,10 @@ import { rm, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
-import { TenantConfigSchema, type TenantConfig } from '../config/tenant-config.js';
+import { TenantConfigPersistidaSchema, TenantConfigSchema, type TenantConfig } from '../config/tenant-config.js';
 import { generateSecret, hashSecret } from '../crypto.js';
 import type { MarketingPool } from '../db/pool.js';
-import { inTransaction, lockTenant, nextScopedId, TenantScopedRepository } from '../db/scoped.js';
+import { inTenantTransaction, inTransaction, TenantScopedRepository } from '../db/scoped.js';
 import { invalidarConfig } from '../config/service.js';
 import { columns, identifier, tenantTables } from '../db/tables.js';
 import { TenantContext } from './context.js';
@@ -111,7 +111,7 @@ export class TenantAdminService {
        WHERE tb_tenant_id = :tb_tenant_id AND active = 'S' AND deleted = 'N'`
     );
     if (!rows[0]) throw new Error('Configuração ativa não encontrada');
-    return { version: Number(rows[0].version), config: TenantConfigSchema.parse(rows[0].config_json) };
+    return { version: Number(rows[0].version), config: TenantConfigPersistidaSchema.parse(rows[0].config_json) };
   }
 
   async setConfig(context: TenantContext, input: unknown): Promise<number> {
@@ -130,7 +130,7 @@ export class TenantAdminService {
   async linkCode(context: TenantContext, role: 'aprovador' | 'colaborador' = 'aprovador') {
     const validRole = z.enum(['aprovador', 'colaborador']).parse(role);
     return this.withTenant(context, async (db) => {
-      const id = await nextScopedId(db, 'tb_channel_link');
+      const id = await db.nextId('tb_channel_link');
       const code = generateSecret();
       await db.execute(
         `INSERT INTO tb_channel_link (tb_tenant_id, id, channel, code_hash, expires_at, role, created_at, updated_at)
@@ -145,7 +145,7 @@ export class TenantAdminService {
   async mcpToken(context: TenantContext, description?: string) {
     const validDescription = z.string().trim().min(1).max(120).optional().parse(description);
     return this.withTenant(context, async (db) => {
-      const id = await nextScopedId(db, 'tb_tenant_token');
+      const id = await db.nextId('tb_tenant_token');
       const token = generateSecret();
       await db.execute(
         `INSERT INTO tb_tenant_token
@@ -226,9 +226,6 @@ export class TenantAdminService {
   private withTenant<T>(
     context: TenantContext, operation: (db: TenantScopedRepository) => Promise<T>, activeOnly = false
   ): Promise<T> {
-    return inTransaction(this.pool, (connection) => {
-      const db = new TenantScopedRepository(connection, context);
-      return lockTenant(db, activeOnly).then(() => operation(db));
-    });
+    return inTenantTransaction(this.pool, context, operation, activeOnly);
   }
 }

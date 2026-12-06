@@ -1,5 +1,26 @@
 import type { TenantConfig } from '../config/tenant-config.js';
 
+type Posicao = { dia: string; formato: TenantConfig['semana_padrao'][number]['formatos'][number] };
+
+// Reorganiza posições já ocupadas quando um formato cabe em mais de uma delas.
+export function postsCabemNaSemana(posts: Posicao[], agenda: TenantConfig['semana_padrao']): boolean {
+  if (posts.length > agenda.length) return false;
+  const ocupadas = new Map<number, Posicao>();
+  function encaixar(post: Posicao, visitadas: Set<number>): boolean {
+    for (const [indice, { dia, formatos }] of agenda.entries()) {
+      if (dia !== post.dia || !formatos.includes(post.formato) || visitadas.has(indice)) continue;
+      visitadas.add(indice);
+      const atual = ocupadas.get(indice);
+      if (!atual || encaixar(atual, visitadas)) {
+        ocupadas.set(indice, post);
+        return true;
+      }
+    }
+    return false;
+  }
+  return posts.every((post) => encaixar(post, new Set()));
+}
+
 const diaMs = 86_400_000;
 const semanaMs = 7 * diaMs;
 

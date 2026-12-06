@@ -1,39 +1,31 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { lerConfigAtiva } from '../config/service.js';
-import type { TenantConfig } from '../config/tenant-config.js';
 import type { MarketingPool } from '../db/pool.js';
 import { inTenantTransaction, type TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
-import { cicloDaSemana, proximaSemanaIso } from './calendario.js';
+import { cicloDaSemana, postsCabemNaSemana, proximaSemanaIso } from './calendario.js';
 import { transicaoSemana, type SemanaStatus } from './estados.js';
 import { consultarIdeias } from './ideias.js';
-import { listarPostsDaSemana, type Post } from './posts.js';
+import { listarPostsDaSemana } from './posts.js';
+import { auditarMcp, type AuditoriaMcp } from './uso.js';
 
 async function semanaGravada(db: TenantScopedRepository, semana: string) {
-  const [rows] = await db.execute<(RowDataPacket & { theme: string | null; status: SemanaStatus })[]>(
-    "SELECT theme, status FROM tb_week WHERE tb_tenant_id = :tb_tenant_id AND week = :semana AND deleted = 'N'",
+  const [rows] = await db.execute<(RowDataPacket & {
+    theme: string | null; status: SemanaStatus; ready_revision: number;
+    summary_done_revision: number; summary_failed_revision: number;
+  })[]>(
+    `SELECT theme, status, ready_revision, summary_done_revision, summary_failed_revision
+     FROM tb_week WHERE tb_tenant_id = :tb_tenant_id AND week = :semana AND deleted = 'N'`,
     { semana }
   );
   return rows[0];
 }
 
-// Cada post ocupa uma única posição, ainda que existam posições com formatos em comum.
-function temSemanaCompleta(posts: Post[], agenda: TenantConfig['semana_padrao']) {
-  if (posts.length !== agenda.length || posts.some((post) => post.status !== 'rascunho')) return false;
-  const ocupadas = new Map<number, Post>();
-  function encaixar(post: Post, visitadas: Set<number>): boolean {
-    for (const [indice, { dia, formatos }] of agenda.entries()) {
-      if (dia !== post.dia || !formatos.includes(post.formato) || visitadas.has(indice)) continue;
-      visitadas.add(indice);
-      const atual = ocupadas.get(indice);
-      if (!atual || encaixar(atual, visitadas)) {
-        ocupadas.set(indice, post);
-        return true;
-      }
-    }
-    return false;
-  }
-  return posts.every((post) => encaixar(post, new Set()));
+function estadoResumo(semana: Awaited<ReturnType<typeof semanaGravada>>) {
+  if (!semana || semana.status !== 'pronta' || !semana.ready_revision) return 'indisponivel';
+  if (semana.summary_done_revision === semana.ready_revision) return 'enviado';
+  if (semana.summary_failed_revision === semana.ready_revision) return 'falhou';
+  return 'pendente';
 }
 
 export class SemanaService {
@@ -48,26 +40,45 @@ export class SemanaService {
       return {
         semana: chave, ciclo: ciclo.rotulo, tema: gravada?.theme ?? ciclo.nome,
         status: gravada?.status ?? 'aberta',
+        resumo_status: estadoResumo(gravada),
         posts: await listarPostsDaSemana(db, chave),
-        candidatas: await consultarIdeias(db, { status: 'classificada', limite: 15 }, ciclo.pilares_foco)
+        candidatas: await consultarIdeias(db, { status: 'classificada', limite: 15 }, ciclo.pilares_foco, true)
       };
     });
   }
 
-  marcarPronta(context: TenantContext, semana: string): Promise<{ ok: true }> {
+  marcarPronta(
+    context: TenantContext, semana: string, auditoria?: AuditoriaMcp, reenviarResumo = false
+  ): Promise<{ ok: true }> {
     return inTenantTransaction(this.pool, context, async (db) => {
       const ativa = await lerConfigAtiva(db);
       const ciclo = cicloDaSemana(ativa.config.rodizio, semana);
       const atual = await semanaGravada(db, semana);
+      if (reenviarResumo) {
+        if (estadoResumo(atual) !== 'falhou') throw new Error('A semana precisa ter um resumo com falha');
+        await db.execute(
+          `UPDATE tb_week SET summary_failed_revision = 0, summary_attempt = summary_attempt + 1,
+              updated_at = UTC_TIMESTAMP()
+           WHERE tb_tenant_id = :tb_tenant_id AND week = :semana AND deleted = 'N'`, { semana }
+        );
+        await auditarMcp(db, auditoria, {
+          job: 'week_mark_ready', entidade: 'semana', dados: { semana, reenviar_resumo: true }
+        });
+        return { ok: true };
+      }
       if (atual?.status === 'pronta') return { ok: true };
       const estado = transicaoSemana(atual?.status ?? 'aberta', 'pronta');
-      if (!temSemanaCompleta(await listarPostsDaSemana(db, semana), ativa.config.semana_padrao)) {
+      const posts = await listarPostsDaSemana(db, semana);
+      const agenda = ativa.config.semana_padrao;
+      if (posts.length !== agenda.length || posts.some(({ status }) => status !== 'rascunho') ||
+          !postsCabemNaSemana(posts, agenda)) {
         throw new Error('A semana precisa de um rascunho para cada posição da semana-padrão');
       }
       const params = { semana, estado, ciclo: ciclo.rotulo };
       if (atual) {
         await db.execute(
-          `UPDATE tb_week SET status = :estado, cycle = :ciclo, ready_revision = ready_revision + 1, updated_at = UTC_TIMESTAMP()
+          `UPDATE tb_week SET status = :estado, cycle = :ciclo, ready_revision = ready_revision + 1,
+            summary_failed_revision = 0, summary_attempt = 0, summary_delivery_json = NULL, updated_at = UTC_TIMESTAMP()
             WHERE tb_tenant_id = :tb_tenant_id AND week = :semana AND deleted = 'N'`, params
         );
       } else {
@@ -76,6 +87,9 @@ export class SemanaService {
             VALUES (:tb_tenant_id, :semana, :estado, :ciclo, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())`, params
         );
       }
+      await auditarMcp(db, auditoria, {
+        job: 'week_mark_ready', entidade: 'semana', dados: { semana, status: estado }
+      });
       return { ok: true };
     });
   }

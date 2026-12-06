@@ -7,7 +7,8 @@ import type { Provedores } from './provedores.js';
 const id = z.number().int().positive().max(2_147_483_647);
 const tarefaSchema = z.union([
   z.object({ tipo: z.enum(['transcrever', 'classificar_ideia']), tenant_id: id, id, revisao: id }),
-  z.object({ tipo: z.literal('enviar_resumo_semana'), tenant_id: id, semana: z.string().regex(/^\d{4}-W\d{2}$/), revisao: id })
+  z.object({ tipo: z.literal('enviar_resumo_semana'), tenant_id: id, semana: z.string().regex(/^\d{4}-W\d{2}$/), revisao: id,
+    tentativa: z.number().int().nonnegative().optional() })
 ]);
 const jobSchema = z.union([
   tarefaSchema, z.object({ tipo: z.literal('notificar_falha'), tenant_id: id, tarefa: tarefaSchema })
@@ -16,7 +17,9 @@ const queueName = 'marketing';
 
 function jobId(tarefa: Tarefa): string {
   const alvo = tarefa.tipo === 'enviar_resumo_semana' ? tarefa.semana : tarefa.id;
-  return [tarefa.tipo, tarefa.tenant_id, alvo, tarefa.revisao].join('-');
+  const partes = [tarefa.tipo, tarefa.tenant_id, alvo, tarefa.revisao];
+  if (tarefa.tipo === 'enviar_resumo_semana' && tarefa.tentativa) partes.push(tarefa.tentativa);
+  return partes.join('-');
 }
 
 export function conexaoRedis(redisUrl: string, worker: boolean): ConnectionOptions {
@@ -104,9 +107,23 @@ export function criarFila(opcoes: {
 
   async function processar(tarefa: Tarefa, context: TenantContext) {
     if (tarefa.tipo === 'enviar_resumo_semana') {
-      const posts = await service.resumo(context, tarefa);
-      if (!posts) return;
-      await enviar(tarefa, blocosResumo(tarefa.semana, posts), false);
+      const resumo = await service.resumo(context, tarefa);
+      if (!resumo) return;
+      const blocos = blocosResumo(tarefa.semana, resumo.posts);
+      let falhou = false;
+      for (const destino of resumo.destinos) {
+        for (const [indice, texto] of blocos.entries()) {
+          if (indice < destino.confirmados) continue;
+          try {
+            await opcoes.canal.enviar(destino.chat, texto);
+          } catch {
+            falhou = true;
+            break;
+          }
+          if (!(await service.confirmarEnvio(context, tarefa, destino.id, indice + 1))) return;
+        }
+      }
+      if (falhou) throw new Error('Falha ao enviar o resumo semanal');
       await service.finalizar(context, tarefa, false);
       return;
     }

@@ -49,7 +49,7 @@ as ideias do cliente. O papel colaborador acessa as próprias ideias.
 
 ## Processamento em fila
 
-Com a conexão ao MySQL configurada, aplique as migrações até a `0003` e use a
+Com a conexão ao MySQL configurada, aplique as migrações até a `0004` e use a
 mesma `MARKETING_MEDIA_ROOT` da captura. Configure `REDIS_URL`, `TELEGRAM_BOT_TOKEN`,
 `OPENAI_API_KEY` e a tarifa `WHISPER_USD_MINUTO` no ambiente ou em `.env`.
 Escolha o classificador de ideias no `.env` e reinicie o orquestrador após trocar.
@@ -78,7 +78,11 @@ cliente. Uma foto com legenda é classificada pelo texto. Uma foto sem legenda
 é enviada como imagem ao classificador selecionado. As chamadas com resposta de IA registram
 consumo. Duas classificações inválidas deixam a ideia em `capturada` e geram
 um aviso aos aprovadores. A semana marcada como pronta gera um resumo para
-os chats vinculados. Uma retentativa de envio pode repetir mensagens já entregues.
+os chats vinculados. Consulte `resumo_status` em `calendar_get_week`. Se aparecer
+`falhou`, use `week_mark_ready` com `reenviar_resumo: true` na mesma semana para
+retomar a entrega. O worker pula os blocos com entrega já registrada. Uma
+interrupção entre o aceite do Telegram e a gravação dessa confirmação pode
+repetir o bloco em trânsito.
 
 Para incluir o teste do orquestrador na suíte, configure
 `MARKETING_TEST_REDIS_URL=redis://127.0.0.1:6380` junto de `MARKETING_TEST_DB_URL`.

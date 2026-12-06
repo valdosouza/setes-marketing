@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { expect } from 'vitest';
 import {
-  CapturaService, IdeiaService, PostService, SemanaService, TenantAdminService, TenantScopedRepository,
+  CapturaService, IdeiaService, PostService, ProcessamentoService, SemanaService, TenantAdminService, TenantScopedRepository,
   VinculoCanalService, type MarketingPool, type TenantSeed
 } from '@setes/marketing-core';
 import { criarFila } from '../src/fila.js';
@@ -61,11 +61,17 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
   const transcritas: string[] = [];
   const imagens: number[] = [];
   const erros: string[] = [];
+  let bloquearSegundoChat = true;
   let ativosB = 0;
   let picoB = 0;
   const fila = criarFila({
     pool, redis, prefixo: 'setes-teste-' + randomUUID(), atrasoMs: 75, erro: (msg) => erros.push(msg),
-    canal: { enviar: enviados },
+    canal: { async enviar(chat, texto) {
+      if (bloquearSegundoChat && chat === '91002' && texto.startsWith('Resumo da semana')) {
+        throw new Error('Falha simulada no segundo destinatário');
+      }
+      await enviados(chat, texto);
+    } },
     provedores: {
       async transcrever(id, caminho) {
         expect(caminho.startsWith(String(id) + '/')).toBe(true);
@@ -127,6 +133,18 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
     expect(invocacoes.filter(({ texto }) => texto === 'Falha transitória')).toHaveLength(2);
     expect(invocacoes.some(({ texto }) => /Ideia suspensa|Limite bloqueado/.test(texto))).toBe(false);
     expect(picoB).toBe(1);
+    const processamento = new ProcessamentoService(pool);
+    await expect(processamento.registrarClassificacao(s, {
+      tipo: 'classificar_ideia', tenant_id: s.tenantId, id: parada.id, revisao: 1
+    }, { pilar: 'fiscal', publico: 'lojista', serie: 'reforma_60', urgente: false, resumo: 'Nota' }, {
+      job: 'classificar_ideia', provedor: 'anthropic', modelo: 'claude-haiku-5-5', custo_usd: 0.00001
+    }, seed.config)).resolves.toBe('encerrada');
+    expect((await ideias.obter(s, parada.id)).status).toBe('capturada');
+    const dbS = new TenantScopedRepository(pool, s);
+    const [usoSuspenso] = await dbS.execute(
+      'SELECT job FROM tb_usage WHERE tb_tenant_id = :tb_tenant_id'
+    );
+    expect(usoSuspenso).toEqual([{ job: 'classificar_ideia' }]);
     expect((await ideias.obter(b, invalida.id)).status).toBe('capturada');
     expect(msgs.some(({ chat }) => chat === '92002')).toBe(false);
     expect(erros.length).toBeGreaterThan(0);
@@ -138,7 +156,13 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
     });
     await semanas.marcarPronta(a, semana);
     await fila.agendarPendentes();
-    await ate(() => msgs.filter(({ texto }) => texto.includes('segunda · reforma_60 · Tema da semana')).length === 2);
+    await ate(async () => (await semanas.obter(a, semana)).resumo_status === 'falhou' &&
+      msgs.some(({ chat, texto }) => chat === '91001' && texto.includes('Falha no processamento de ' + semana)));
+    expect(msgs.filter(({ texto }) => texto.includes('Tema da semana')).map(({ chat }) => chat)).toEqual(['91001']);
+    bloquearSegundoChat = false;
+    await semanas.marcarPronta(a, semana, undefined, true);
+    await fila.agendarPendentes();
+    await ate(async () => (await semanas.obter(a, semana)).resumo_status === 'enviado');
     expect(msgs.filter(({ texto }) => texto.includes('Tema da semana')).map(({ chat }) => chat)).toEqual(['91001', '91002']);
   } finally {
     await fila.worker.close();

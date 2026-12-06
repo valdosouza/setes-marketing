@@ -2,7 +2,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import type { MarketingPool } from '../db/pool.js';
 import { TenantScopedRepository } from '../db/scoped.js';
 import { requireTenantContext, type TenantContext } from '../tenant/context.js';
-import { TenantConfigSchema, type TenantConfig } from './tenant-config.js';
+import { TenantConfigPersistidaSchema, type TenantConfig } from './tenant-config.js';
 
 export type ConfigAtiva = { version: number; config: TenantConfig; fuso: string };
 type Entrada = { expiresAt: number; data: Promise<ConfigAtiva> };
@@ -16,7 +16,7 @@ export async function lerConfigAtiva(db: TenantScopedRepository): Promise<Config
   );
   const row = rows[0];
   if (!row) throw new Error('Configuração ativa não encontrada');
-  return { version: Number(row.version), config: TenantConfigSchema.parse(row.config_json), fuso: String(row.timezone) };
+  return { version: Number(row.version), config: TenantConfigPersistidaSchema.parse(row.config_json), fuso: String(row.timezone) };
 }
 
 export function invalidarConfig(pool: MarketingPool, tenantId: number): void {

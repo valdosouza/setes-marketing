@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { lerConfigAtiva } from '../config/service.js';
 import type { TenantConfig } from '../config/tenant-config.js';
 import type { MarketingPool } from '../db/pool.js';
-import { inTenantTransaction, nextScopedId, TenantScopedRepository } from '../db/scoped.js';
+import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
-import { inicioSemanaIso } from './calendario.js';
+import { inicioSemanaIso, postsCabemNaSemana } from './calendario.js';
 import { transicaoPost, type PostStatus } from './estados.js';
-import { idEditorial, lerIdeia, mudarIdeia, type Ideia } from './ideias.js';
-import { conferirLimitePosts } from './uso.js';
+import { idEditorial, lerIdeia, mudarIdeia, temPostAtivo, type Ideia } from './ideias.js';
+import { auditarMcp, conferirLimitePosts, type AuditoriaMcp } from './uso.js';
 
 const formatos = z.enum(['reel', 'carrossel', 'story', 'trial_reel']);
 const trecho = z.string().trim().min(1).max(2_000);
@@ -109,7 +109,7 @@ function parametros(dados: Conteudo) {
 export class PostService {
   constructor(private readonly pool: MarketingPool) {}
 
-  criarRascunho(context: TenantContext, input: CriarPost): Promise<Post> {
+  criarRascunho(context: TenantContext, input: CriarPost, auditoria?: AuditoriaMcp): Promise<Post> {
     const dados = criacao.parse(input);
     inicioSemanaIso(dados.semana);
     if (new Set(dados.ideia_ids).size !== dados.ideia_ids.length) throw new Error('IDs de ideias repetidos');
@@ -122,8 +122,15 @@ export class PostService {
         { semana: dados.semana }
       );
       if (semanas[0] && semanas[0].status !== 'aberta') throw new Error('Semana precisa estar aberta');
+      const existentes = await listarPostsDaSemana(db, dados.semana);
+      if (!postsCabemNaSemana([...existentes, dados], ativa.config.semana_padrao)) {
+        throw new Error('Dia e formato sem vaga na semana-padrão');
+      }
       const ideias = await Promise.all(dados.ideia_ids.map((id) => lerIdeia(db, id)));
-      const id = await nextScopedId(db, 'tb_post');
+      for (const ideia of ideias) {
+        if (await temPostAtivo(db, ideia.id)) throw new Error('Ideia vinculada a um post ativo');
+      }
+      const id = await db.nextId('tb_post');
       await db.execute(
         `INSERT INTO tb_post
           (tb_tenant_id, id, week, day, format, series, theme, script_json, caption, keyword, created_at, updated_at)
@@ -138,6 +145,10 @@ export class PostService {
             VALUES (:tb_tenant_id, :id, :ideia, UTC_TIMESTAMP(), UTC_TIMESTAMP())`, { id, ideia: ideia.id }
         );
       }
+      await auditarMcp(db, auditoria, {
+        job: 'posts_create_draft', entidade: 'post', entidade_id: id,
+        dados: { semana: dados.semana, dia: dados.dia, formato: dados.formato, ideia_ids: dados.ideia_ids }
+      });
       return lerPost(db, id);
     });
   }
@@ -149,7 +160,7 @@ export class PostService {
     });
   }
 
-  editar(context: TenantContext, id: number, input: EditarPost): Promise<Post> {
+  editar(context: TenantContext, id: number, input: EditarPost, auditoria?: AuditoriaMcp): Promise<Post> {
     const mudanca = edicao.parse(input);
     if (Object.values(mudanca).every((valor) => valor === undefined)) throw new Error('Informe um campo para editar');
     return inTenantTransaction(this.pool, context, async (db) => {
@@ -162,28 +173,52 @@ export class PostService {
         legenda: mudanca.legenda ?? post.legenda,
         palavra_chave: mudanca.palavra_chave === undefined ? post.palavra_chave : mudanca.palavra_chave
       };
-      validarConteudo((await lerConfigAtiva(db)).config, dados);
+      const { config } = await lerConfigAtiva(db);
+      validarConteudo(config, dados);
+      const mudouPosicao = dados.dia !== post.dia || dados.formato !== post.formato;
+      if (mudouPosicao) {
+        const outros = (await listarPostsDaSemana(db, post.semana)).filter(({ id }) => id !== post.id);
+        if (!postsCabemNaSemana([...outros, dados], config.semana_padrao)) {
+          throw new Error('Dia e formato sem vaga na semana-padrão');
+        }
+      }
       await db.execute(
         `UPDATE tb_post SET day = :dia, format = :formato, series = :serie, theme = :tema, script_json = :roteiro,
           caption = :legenda, keyword = :palavra, status = :estado, version = :versao, scheduled_at = NULL,
           updated_at = UTC_TIMESTAMP() WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND deleted = 'N'`,
         { id, ...parametros(dados), estado, versao: post.versao + (jaRascunho ? 0 : 1) }
       );
-      if (!jaRascunho || dados.dia !== post.dia || dados.formato !== post.formato) await reabrirSemana(db, post.semana);
-      return lerPost(db, id);
+      if (!jaRascunho || mudouPosicao || dados.serie !== post.serie || dados.tema !== post.tema) {
+        await reabrirSemana(db, post.semana);
+      }
+      const atualizado = await lerPost(db, id);
+      await auditarMcp(db, auditoria, {
+        job: 'posts_update', entidade: 'post', entidade_id: id,
+        dados: { semana: post.semana, versao: atualizado.versao, campos: Object.keys(mudanca) }
+      });
+      return atualizado;
     });
   }
 
-  descartar(context: TenantContext, id: number): Promise<Post> {
+  descartar(context: TenantContext, id: number, auditoria?: AuditoriaMcp): Promise<Post> {
     return inTenantTransaction(this.pool, context, async (db) => {
       const post = await lerPost(db, id);
+      if (post.status === 'descartado') return post;
       const estado = transicaoPost(post.status, 'descartado');
-      for (const ideia of await ideiasDoPost(db, post.id)) await mudarIdeia(db, ideia, 'classificada');
+      const ideias = await ideiasDoPost(db, post.id);
       await db.execute(
         `UPDATE tb_post SET status = :estado, updated_at = UTC_TIMESTAMP()
           WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND deleted = 'N'`, { id, estado }
       );
+      for (const ideia of ideias) {
+        if (ideia.status === 'em_pauta' && !(await temPostAtivo(db, ideia.id))) {
+          await mudarIdeia(db, ideia, 'classificada');
+        }
+      }
       await reabrirSemana(db, post.semana);
+      await auditarMcp(db, auditoria, {
+        job: 'posts_discard', entidade: 'post', entidade_id: id, dados: { semana: post.semana, status: estado }
+      });
       return lerPost(db, id);
     });
   }

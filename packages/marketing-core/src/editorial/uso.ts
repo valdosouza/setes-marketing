@@ -61,6 +61,14 @@ export async function gravarDecisao(db: TenantScopedRepository, entrada: Decisao
   );
 }
 
+export type AuditoriaMcp = { modelo?: string | undefined };
+
+export async function auditarMcp(
+  db: TenantScopedRepository, auditoria: AuditoriaMcp | undefined, decisao: DecisaoIA
+): Promise<void> {
+  if (auditoria) await gravarDecisao(db, { ...decisao, modelo: auditoria.modelo ?? null });
+}
+
 export async function conferirLimiteIdeias(
   db: TenantScopedRepository, ativa: ConfigAtiva, agora: Date, aceitaTotalNoLimite = false
 ): Promise<void> {

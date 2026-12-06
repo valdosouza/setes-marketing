@@ -9,6 +9,8 @@ import { planoUri, renderizarPlano } from './plano.js';
 
 const semana = z.string().regex(/^\d{4}-W\d{2}$/, 'Use uma semana ISO AAAA-WSS');
 const data = z.string().datetime({ offset: true });
+const modeloMcp = z.string().trim().min(1).max(40).optional()
+  .describe('Identificador do modelo, quando o cliente souber');
 const filtros = FiltrarIdeiasSchema.extend({
   desde: z.union([data, z.string().date()]).optional()
 });
@@ -20,7 +22,9 @@ const errosDeRegra = new Set([
   'Dia e formato fora da semana-padrão', 'Limite semanal de posts atingido', 'Limite mensal de ideias atingido',
   'Semana precisa estar aberta', 'IDs de ideias repetidos', 'Informe um campo para editar',
   'A mesclagem exige ideias capturadas ou classificadas', 'Classificação exige um pilar',
-  'Ideia usada não pode ser editada', 'A semana precisa de um rascunho para cada posição da semana-padrão'
+  'Ideia usada não pode ser editada', 'A semana precisa de um rascunho para cada posição da semana-padrão',
+  'A série precisa pertencer ao pilar', 'Ideia vinculada a um post ativo', 'Dia e formato sem vaga na semana-padrão',
+  'A semana precisa ter um resumo com falha'
 ]);
 
 function erroSeguro(error: unknown): string {
@@ -64,7 +68,7 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     server.registerTool(nome, {
       description: descricao,
       inputSchema,
-      annotations: { readOnlyHint: leitura, openWorldHint: false }
+      annotations: { readOnlyHint: leitura, destructiveHint: nome === 'posts_discard', openWorldHint: false }
     }, async (args: unknown): Promise<CallToolResult> => {
       try {
         const resultado = await usar(await contexto(), schema.parse(args));
@@ -79,9 +83,9 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     });
   }
 
-  registrar('ideas_add', 'Registre uma nova ideia manual para classificação.', CriarIdeiaSchema, false,
-    async (ctx, args) => {
-      const { id } = await ideias.criar(ctx, args);
+  registrar('ideas_add', 'Registre uma nova ideia manual para classificação.', CriarIdeiaSchema.extend({ modelo: modeloMcp }), false,
+    async (ctx, { modelo, ...args }) => {
+      const { id } = await ideias.criar(ctx, args, { modelo });
       return { dados: { id } };
     });
 
@@ -97,19 +101,19 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     });
 
   registrar('ideas_update', 'Atualize a classificação, urgência ou status editorial de uma ideia.',
-    EditarIdeiaSchema.omit({ resumo: true }).extend({ id: idEditorial }), false, async (ctx, { id, ...args }) =>
-      ({ dados: await ideias.editar(ctx, id, args) }));
+    EditarIdeiaSchema.omit({ resumo: true }).extend({ id: idEditorial, modelo: modeloMcp }), false,
+    async (ctx, { id, modelo, ...args }) => ({ dados: await ideias.editar(ctx, id, args, { modelo }) }));
 
   registrar('ideas_merge', 'Consolide duas ou mais ideias em uma nova ideia. As originais passam a usadas.',
-    z.object({ ids: z.array(idEditorial).min(2).max(50), texto_consolidado: CriarIdeiaSchema.shape.texto }).strict(),
-    false, async (ctx, { ids, texto_consolidado }) => {
-      const { id } = await ideias.mesclar(ctx, ids, texto_consolidado);
+    z.object({ ids: z.array(idEditorial).min(2).max(50), texto_consolidado: CriarIdeiaSchema.shape.texto, modelo: modeloMcp }).strict(),
+    false, async (ctx, { ids, texto_consolidado, modelo }) => {
+      const { id } = await ideias.mesclar(ctx, ids, texto_consolidado, { modelo });
       return { dados: { id } };
     });
 
   registrar('posts_create_draft', 'Crie um rascunho editorial e vincule as ideias usadas. Use o calendário e o plano como referência.',
-    CriarPostSchema.extend({ semana }), false, async (ctx, args) => {
-      const { id } = await posts.criarRascunho(ctx, args);
+    CriarPostSchema.extend({ semana, modelo: modeloMcp }), false, async (ctx, { modelo, ...args }) => {
+      const { id } = await posts.criarRascunho(ctx, args, { modelo });
       return { dados: { post_id: id } };
     });
 
@@ -117,8 +121,12 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     true, async (ctx, { id }) => ({ dados: await posts.obter(ctx, id) }));
 
   registrar('posts_update', 'Edite o conteúdo de um post. Se já saiu de rascunho, gere nova versão em rascunho.',
-    EditarPostSchema.extend({ id: idEditorial }), false,
-    async (ctx, { id, ...args }) => ({ dados: await posts.editar(ctx, id, args) }));
+    EditarPostSchema.extend({ id: idEditorial, modelo: modeloMcp }), false,
+    async (ctx, { id, modelo, ...args }) => ({ dados: await posts.editar(ctx, id, args, { modelo }) }));
+
+  registrar('posts_discard', 'Descarte um post quando o editor confirmar. Libera a posição e as ideias sem outro vínculo ativo.',
+    z.object({ id: idEditorial, modelo: modeloMcp }).strict(), false,
+    async (ctx, { id, modelo }) => ({ dados: await posts.descartar(ctx, id, { modelo }) }));
 
   registrar('calendar_get_week', 'Veja o ciclo, os rascunhos e até 15 ideias candidatas. O padrão é a próxima semana.',
     z.object({ semana: semana.optional() }).strict(), true, async (ctx, args) => {
@@ -133,9 +141,11 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     return { dados: { markdown }, texto: markdown };
   });
 
-  registrar('week_mark_ready', 'Marque a semana pronta para revisão humana quando houver um rascunho por posição prevista.',
-    z.object({ semana }).strict(), false, async (ctx, args) =>
-      ({ dados: await calendario.marcarPronta(ctx, args.semana) }));
+  registrar('week_mark_ready', 'Marque a semana pronta para revisão humana ou solicite reenvio de um resumo com falha.',
+    z.object({ semana, modelo: modeloMcp, reenviar_resumo: z.boolean().optional() }).strict(), false,
+    async (ctx, args) => ({
+      dados: await calendario.marcarPronta(ctx, args.semana, { modelo: args.modelo }, args.reenviar_resumo)
+    }));
 
   server.registerResource('plano-editorial', planoUri, {
     title: 'Plano editorial', description: 'Configuração editorial ativa do cliente', mimeType: 'text/markdown'

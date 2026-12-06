@@ -16,8 +16,8 @@ async function main() {
   const env = parseMarketingEnv(process.env);
   const pool = createMarketingPool(env);
   try {
-    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 3');
-    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0003 pendente');
+    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 4');
+    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0004 pendente');
     const admin = new TenantAdminService(pool);
     if (args[0] === '--http') {
       const porta = z.coerce.number().int().min(1).max(65_535).default(3002)
@@ -55,7 +55,7 @@ async function main() {
   }
 }
 
-const errosDeInicio = new Set(['Use --stdio ou --http', 'Migração 0003 pendente', 'MCP_TENANT_TOKEN inválido ou inativo']);
+const errosDeInicio = new Set(['Use --stdio ou --http', 'Migração 0004 pendente', 'MCP_TENANT_TOKEN inválido ou inativo']);
 main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     const campos = error.issues.map((issue) => issue.path.join('.') || 'MCP_HTTP_PORT').join(', ');

@@ -6,7 +6,7 @@ import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { hashSecret } from '../src/crypto.js';
 import { migrateDown, migrateUp } from '../src/db/migrations.js';
-import { TenantScopedRepository } from '../src/db/scoped.js';
+import { inTransaction, TenantScopedRepository } from '../src/db/scoped.js';
 import { loadTenantSeed, seedTenant } from '../src/db/seed.js';
 import { columns, tenantTables } from '../src/db/tables.js';
 import { TenantAdminService } from '../src/tenant/admin.js';
@@ -39,10 +39,10 @@ beforeAll(async () => {
     'SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()'
   );
   expect(existing).toHaveLength(0);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(3);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(4);
   expect(await migrateUp(pool, dbPath('migrations'))).toBe(0);
-  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(3);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(3);
+  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(4);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(4);
 }, 30_000);
 
 afterAll(async () => { await pool?.end(); });
@@ -195,6 +195,25 @@ it.skipIf(!testDb)('valida migrações, isolamento e saída no MySQL', async () 
     );
     const scoped = schema.filter((row) => row.col === 'tb_tenant_id').map((row) => row.tbl);
     expect(scoped.sort()).toEqual(Object.keys(tenantTables).sort());
+    const [tables] = await pool.query<RowDataPacket[]>(`
+      SELECT table_name AS name, engine AS engine FROM information_schema.tables
+      WHERE table_schema = DATABASE() AND table_name <> 'tb_schema_migration'`);
+    expect(tables.map(({ name }) => name).sort()).toEqual(['tb_tenant', ...Object.keys(tenantTables)].sort());
+    for (const { name, engine } of tables) {
+      expect(engine).toBe('InnoDB');
+      expect(schema.filter((row) => row.tbl === name).map((row) => row.col)).toEqual(
+        expect.arrayContaining(['created_at', 'updated_at', 'deleted'])
+      );
+    }
+    const [foreignKeys] = await pool.query<RowDataPacket[]>(`
+      SELECT table_name AS tbl, column_name AS col, referenced_table_name AS target,
+             referenced_column_name AS target_col, referenced_table_schema = DATABASE() AS same_schema
+      FROM information_schema.key_column_usage
+      WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL AND column_name = 'tb_tenant_id'`);
+    expect(foreignKeys.map(({ tbl }) => tbl).sort()).toEqual(scoped);
+    for (const key of foreignKeys) {
+      expect(key).toMatchObject({ col: 'tb_tenant_id', target: 'tb_tenant', target_col: 'id', same_schema: 1 });
+    }
     expect(schema.filter((row) => row.column_extra === 'auto_increment').map((row) => row.tbl).sort())
       .toEqual(['tb_decision_log', 'tb_usage']);
     for (const [table, [keep, personal, secret]] of Object.entries(tenantTables)) {
@@ -224,8 +243,21 @@ it.skipIf(!testDb)('valida migrações, isolamento e saída no MySQL', async () 
     const guard = new TenantScopedRepository(pool, setes);
     expect(() => guard.execute('SELECT 1')).toThrow();
     expect(() => guard.execute('SELECT :tb_tenant_id', { tb_tenant_id: other.tenantId })).toThrow();
-    const first = await admin.mcpToken(setes);
-    const issued = await Promise.all([admin.mcpToken(other), admin.mcpToken(other), admin.mcpToken(other)]);
+    await expect(guard.lockTenant(true)).rejects.toThrow(/transação ativa/);
+    await expect(guard.nextId('tb_tenant_token')).rejects.toThrow(/transação ativa/);
+    const locked = await inTransaction(pool, async (connection) => {
+      const db = new TenantScopedRepository(connection, setes);
+      await expect(db.nextId('tb_tenant_token')).rejects.toThrow(/Trave a linha do cliente/);
+      await db.lockTenant(true);
+      const otherDb = new TenantScopedRepository(connection, other);
+      await expect(otherDb.nextId('tb_tenant_token')).rejects.toThrow(/Trave a linha do cliente/);
+      return db;
+    });
+    await expect(locked.nextId('tb_tenant_token')).rejects.toThrow(/transação ativa/);
+    const [first, ...issued] = await Promise.all([
+      admin.mcpToken(setes), admin.mcpToken(other), admin.mcpToken(other), admin.mcpToken(other)
+    ]);
+    expect(first.id).toBe(1);
     expect(issued.map(({ id }) => id).sort()).toEqual([1, 2, 3]);
     const link = await admin.linkCode(setes);
     const [links] = await pool.query<RowDataPacket[]>(
@@ -348,6 +380,7 @@ it.skipIf(!testDb)('executa Fase 2 com ideias, rascunhos e consumo isolados por 
   await expect(posts.criarRascunho(a, { ...rascunho, ideia_ids: [mesclada.id] })).rejects.toThrow(/Transição inválida/);
   await expect(posts.criarRascunho(a, { ...rascunho, palavra_chave: 'INVENTADA' })).rejects.toThrow(/Palavra/);
   await expect(posts.criarRascunho(a, { ...rascunho, dia: 'quarta' })).rejects.toThrow(/Dia e formato/);
+  await expect(ideias.editar(a, ideiaA.id, { pilar: 'ia' })).rejects.toThrow(/série precisa pertencer/);
   const postA = await posts.criarRascunho(a, rascunho);
   const postB = await posts.criarRascunho(b, { ...rascunho, ideia_ids: [], tema: 'Tema B' });
   expect(postA.id).toBe(postB.id);
@@ -361,7 +394,16 @@ it.skipIf(!testDb)('executa Fase 2 com ideias, rascunhos e consumo isolados por 
     roteiro: { slides: Array.from({ length: 5 }, (_, n) => ({ titulo: 'Slide ' + n, corpo: 'Exemplo' })) }
   };
   expect(() => posts.criarRascunho(a, { ...carrossel, roteiro: { slides: [] } })).toThrow();
-  const segundo = await posts.criarRascunho(a, carrossel);
+  const disputa = await Promise.allSettled([
+    posts.criarRascunho(a, carrossel),
+    posts.criarRascunho(a, { ...rascunho, dia: 'sexta', ideia_ids: [] })
+  ]);
+  const aceitos = disputa.flatMap((resultado) => resultado.status === 'fulfilled' ? [resultado.value] : []);
+  expect(aceitos).toHaveLength(1);
+  expect(disputa.some((resultado) => resultado.status === 'rejected' &&
+    String(resultado.reason).includes('Limite semanal'))).toBe(true);
+  const [segundo] = aceitos;
+  if (!segundo) throw new Error('Nenhum post ocupou a última posição');
   await expect(uso.conferirPosts(a, rascunho.semana)).rejects.toThrow(/Limite semanal/);
   await expect(semanas.marcarPronta(a, rascunho.semana)).resolves.toEqual({ ok: true });
   await expect(semanas.marcarPronta(a, rascunho.semana)).resolves.toEqual({ ok: true });
@@ -373,6 +415,7 @@ it.skipIf(!testDb)('executa Fase 2 com ideias, rascunhos e consumo isolados por 
   expect((await semanas.obter(a, rascunho.semana)).status).toBe('aberta');
   await semanas.marcarPronta(a, rascunho.semana);
   await posts.descartar(a, postA.id);
+  await expect(posts.descartar(a, postA.id)).resolves.toMatchObject({ status: 'descartado' });
   expect((await ideias.obter(a, ideiaA.id)).status).toBe('classificada');
   expect((await semanas.obter(a, rascunho.semana)).status).toBe('aberta');
   expect((await posts.obter(b, postB.id)).status).toBe('rascunho');
@@ -403,7 +446,7 @@ it.skipIf(!testDb)('exercita MCP com ferramentas, recurso e isolamento por token
 }, 30_000);
 
 it.skipIf(!testDb || !process.env.MARKETING_TEST_MCP_INSPECTOR)(
-  'exercita as dez ferramentas no MCP Inspector CLI pelos dois transportes', async () => {
+  'exercita as onze ferramentas no MCP Inspector CLI pelos dois transportes', async () => {
     const seed = await loadTenantSeed(dbPath('seeds/tenant-setes.json'));
     await verificarInspector(pool, seed, testDb ?? '', process.env.MARKETING_TEST_MCP_INSPECTOR ?? '');
   }, 55_000

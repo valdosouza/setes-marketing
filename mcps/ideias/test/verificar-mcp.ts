@@ -6,13 +6,13 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { expect } from 'vitest';
-import { TenantAdminService, type MarketingPool, type TenantSeed } from '@setes/marketing-core';
+import { TenantAdminService, TenantScopedRepository, type MarketingPool, type TenantSeed } from '@setes/marketing-core';
 import { criarHttpMcp } from '../src/http.js';
 import { planoUri } from '../src/plano.js';
 
 const ferramentas = [
   'calendar_get_week', 'ideas_add', 'ideas_list', 'ideas_merge', 'ideas_update', 'plan_get',
-  'posts_create_draft', 'posts_get', 'posts_update', 'week_mark_ready'
+  'posts_create_draft', 'posts_discard', 'posts_get', 'posts_update', 'week_mark_ready'
 ];
 
 const rascunho = {
@@ -73,8 +73,12 @@ async function executarFluxo(client: Client, marca: string) {
   });
   expect((await chamar(client, 'week_mark_ready', { semana: '2026-W44' })).erro).toBe(true);
 
-  const criado = await chamar(client, 'posts_create_draft', { ...rascunho, ideia_ids: [3], tema: 'Fiscal ' + marca });
+  const criado = await chamar(client, 'posts_create_draft', { ...rascunho, ideia_ids: [3], tema: 'Fiscal ' + marca, modelo: 'modelo-teste' });
   expect(criado.resultado).toEqual({ post_id: 1 });
+  await expect(chamar(client, 'ideas_update', { id: 3, status: 'classificada' })).resolves
+    .toMatchObject({ erro: true, conteudo: expect.stringContaining('Ideia vinculada') });
+  await expect(chamar(client, 'posts_create_draft', { ...rascunho, ideia_ids: [] })).resolves
+    .toMatchObject({ erro: true, conteudo: expect.stringContaining('sem vaga') });
   expect((await chamar(client, 'posts_get', { id: 1 })).resultado).toMatchObject({
     tema: 'Fiscal ' + marca, status: 'rascunho', ideias: [{ id: 3, status: 'em_pauta', texto: 'Consolidação ' + marca }]
   });
@@ -132,7 +136,8 @@ export async function verificarInspector(pool: MarketingPool, seed: TenantSeed, 
       ['posts_create_draft', { ...rascunho, ideia_ids: [3] }, { post_id: 1 }],
       ['posts_get', { id: 1 }, { status: 'rascunho' }],
       ['posts_update', { id: 1, legenda: 'Revisada' }, { legenda: 'Revisada' }],
-      ['week_mark_ready', { semana: '2026-W44' }, { ok: true }]
+      ['week_mark_ready', { semana: '2026-W44' }, { ok: true }],
+      ['posts_discard', { id: 1 }, { status: 'descartado' }]
     ];
     for (const [tool, args, dados] of passos) {
       expect(await invocar(alvo, 'tools/call', tool, args)).toMatchObject({ structuredContent: dados });
@@ -194,10 +199,37 @@ export async function verificarMcp(pool: MarketingPool, seed: TenantSeed, mysql:
     const clientA = await conectar(alvo());
     try {
       await executarFluxo(clientA, 'Marca A');
+      const dbA = new TenantScopedRepository(pool, a);
+      const dbB = new TenantScopedRepository(pool, b);
+      const sqlAuditoria = `SELECT job, entity_id, model FROM tb_decision_log
+        WHERE tb_tenant_id = :tb_tenant_id ORDER BY id`;
+      const [auditoriaA] = await dbA.execute(sqlAuditoria);
+      const [auditoriaB] = await dbB.execute(sqlAuditoria);
+      expect(auditoriaB).toEqual([]);
+      expect(auditoriaA).toEqual([
+        { job: 'ideas_add', entity_id: 1, model: null },
+        { job: 'ideas_add', entity_id: 2, model: null },
+        { job: 'ideas_merge', entity_id: 3, model: null },
+        { job: 'ideas_update', entity_id: 3, model: null },
+        { job: 'posts_create_draft', entity_id: 1, model: 'modelo-teste' },
+        { job: 'posts_update', entity_id: 1, model: null },
+        { job: 'week_mark_ready', entity_id: null, model: null }
+      ]);
       expect((await chamar(clientA, 'posts_create_draft', {
         ...rascunho, semana: '2026-W45', ideia_ids: []
       })).resultado).toEqual({ post_id: 2 });
-
+      await dbA.execute(`INSERT INTO tb_post
+        (tb_tenant_id, id, week, day, format, series, theme, script_json, caption, created_at, updated_at)
+        SELECT tb_tenant_id, 99, week, day, format, series, theme, script_json, caption, created_at, updated_at
+        FROM tb_post WHERE tb_tenant_id = :tb_tenant_id AND id = 1`);
+      await dbA.execute("UPDATE tb_week SET status = 'aberta' WHERE tb_tenant_id = :tb_tenant_id AND week = :semana",
+        { semana: rascunho.semana });
+      await expect(chamar(clientA, 'week_mark_ready', { semana: rascunho.semana })).resolves
+        .toMatchObject({ erro: true, conteudo: expect.stringContaining('semana-padrão') });
+      await expect(chamar(clientA, 'posts_discard', { id: 99 })).resolves
+        .toMatchObject({ resultado: { status: 'descartado' } });
+      await expect(chamar(clientA, 'week_mark_ready', { semana: rascunho.semana })).resolves
+        .toMatchObject({ resultado: { ok: true } });
       if (process.env.MARKETING_TEST_MCP_STDIO === '1') {
         const stdio = new StdioClientTransport({
           command: process.execPath, args: [binario, '--stdio'], cwd: raiz, stderr: 'pipe',

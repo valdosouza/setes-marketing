@@ -6,7 +6,7 @@ export function renderizarPlano({ config, fuso, version }: ConfigAtiva): string 
   return [
     '# Plano editorial · ' + config.marca.nome,
     'Versão ' + version + ' · Fuso ' + fuso,
-    [config.marca.descricao_curta, config.marca.site, config.marca.whatsapp_comercial].filter(Boolean).join('\n'),
+    [config.marca.descricao_curta, config.marca.site, config.marca.whatsapp_comercial, config.marca.instagram].filter(Boolean).join('\n'),
     '## Voz\n' + config.voz.perfil_markdown,
     '## Pilares\n' + config.pilares.map(({ id, nome, peso_percentual }) =>
       '- ' + id + ' · ' + nome + ' · ' + peso_percentual + '%').join('\n'),

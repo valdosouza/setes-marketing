@@ -4,14 +4,15 @@ import { inicioSemanaIso } from '../editorial/calendario.js';
 const identifierSchema = z.string().trim().min(1);
 const formatSchema = z.enum(['reel', 'carrossel', 'story', 'trial_reel']);
 
-const TenantConfigSchema = z
+export const TenantConfigPersistidaSchema = z
   .object({
     schema_version: z.number().int().positive(),
     marca: z.object({
       nome: z.string().trim().min(1),
       descricao_curta: z.string(),
       site: z.string(),
-      whatsapp_comercial: z.string()
+      whatsapp_comercial: z.string(),
+      instagram: z.string().optional()
     }),
     voz: z.object({ perfil_markdown: z.string().min(1) }),
     pilares: z.array(
@@ -115,5 +116,36 @@ const TenantConfigSchema = z
     }
   });
 
-export { TenantConfigSchema };
+export const TenantConfigSchema = TenantConfigPersistidaSchema.superRefine((config, ctx) => {
+  const checar = (campo: string, valores: string[], maximo: number, unicos = false) => {
+    if (valores.some((valor) => valor.length > maximo)) {
+      ctx.addIssue({ code: 'custom', path: [campo], message: `Identificador com mais de ${maximo} caracteres` });
+    }
+    if (unicos && new Set(valores).size !== valores.length) {
+      ctx.addIssue({ code: 'custom', path: [campo], message: 'Identificadores repetidos' });
+    }
+  };
+  checar('pilares', config.pilares.map(({ id }) => id), 30);
+  checar('publicos', config.publicos.map(({ id }) => id), 30, true);
+  checar('series', config.series.map(({ id }) => id), 60);
+  checar('rodizio', config.rodizio.ciclos.map(({ rotulo }) => rotulo), 10, true);
+  checar('semana_padrao', config.semana_padrao.map(({ dia }) => dia), 10);
+  checar('palavras_chave', config.palavras_chave.map(({ palavra }) => palavra), 20, true);
+  const horarios = [config.horarios.montar_semana, ...config.horarios.publicacao];
+  if (horarios.some(({ hora }) => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hora))) {
+    ctx.addIssue({ code: 'custom', path: ['horarios'], message: 'Informe um horário entre 00:00 e 23:59' });
+  }
+});
+
+export function erroClassificacao(
+  config: TenantConfig, dados: { pilar?: string | null; publico?: string | null; serie?: string | null }
+): string | undefined {
+  if (dados.pilar && !config.pilares.some(({ id }) => id === dados.pilar)) return 'Pilar fora do plano editorial';
+  if (dados.publico && !config.publicos.some(({ id }) => id === dados.publico)) return 'Público fora do plano editorial';
+  if (!dados.serie) return undefined;
+  const serie = config.series.find(({ id }) => id === dados.serie);
+  if (!serie) return 'Série fora do plano editorial';
+  if (serie.pilar_id !== dados.pilar) return 'A série precisa pertencer ao pilar';
+  return undefined;
+}
 export type TenantConfig = z.infer<typeof TenantConfigSchema>;

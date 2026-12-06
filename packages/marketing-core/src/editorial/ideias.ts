@@ -1,12 +1,12 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { lerConfigAtiva } from '../config/service.js';
-import type { TenantConfig } from '../config/tenant-config.js';
+import { erroClassificacao } from '../config/tenant-config.js';
 import type { MarketingPool } from '../db/pool.js';
-import { inTenantTransaction, nextScopedId, TenantScopedRepository, type Parameters } from '../db/scoped.js';
+import { inTenantTransaction, TenantScopedRepository, type Parameters } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { ideiaStatus, transicaoIdeia, type IdeiaStatus } from './estados.js';
-import { conferirLimiteIdeias, gravarDecisao, gravarUso, type Consumo } from './uso.js';
+import { auditarMcp, conferirLimiteIdeias, gravarDecisao, gravarUso, type AuditoriaMcp, type Consumo } from './uso.js';
 import { RecusaCaptura, type VínculoCanal } from '../captura/canal.js';
 
 export const idEditorial = z.number().int().positive().max(2_147_483_647);
@@ -72,11 +72,26 @@ export async function lerIdeia(db: TenantScopedRepository, id: number): Promise<
   return paraIdeia(rows[0]);
 }
 
+const temVinculo = `EXISTS (
+  SELECT 1 FROM tb_post_has_idea pi
+  JOIN tb_post p ON p.tb_tenant_id = pi.tb_tenant_id AND p.id = pi.post_id
+  WHERE pi.tb_tenant_id = tb_idea.tb_tenant_id AND pi.idea_id = tb_idea.id
+    AND pi.deleted = 'N' AND p.deleted = 'N' AND p.status <> 'descartado'
+)`;
+
+export async function temPostAtivo(db: TenantScopedRepository, id: number): Promise<boolean> {
+  const [rows] = await db.execute<RowDataPacket[]>(
+    `SELECT id FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND ${temVinculo}`, { id }
+  );
+  return rows.length > 0;
+}
+
 export async function consultarIdeias(
-  db: TenantScopedRepository, input: FiltrarIdeias, focos: string[] = []
+  db: TenantScopedRepository, input: FiltrarIdeias, focos: string[] = [], somenteSemPost = false
 ): Promise<Ideia[]> {
   const filtro = filtros.parse(input);
   const conditions = ["tb_tenant_id = :tb_tenant_id", "deleted = 'N'"];
+  if (somenteSemPost) conditions.push('NOT ' + temVinculo);
   const params: Parameters = {};
   if (filtro.status) {
     conditions.push('status = :status');
@@ -107,14 +122,8 @@ export async function consultarIdeias(
   return rows.map(paraIdeia);
 }
 
-function validarClassificacao(config: TenantConfig, dados: EditarIdeia) {
-  if (dados.pilar && !config.pilares.some(({ id }) => id === dados.pilar)) throw new Error('Pilar fora do plano editorial');
-  if (dados.publico && !config.publicos.some(({ id }) => id === dados.publico)) throw new Error('Público fora do plano editorial');
-  if (dados.serie && !config.series.some(({ id }) => id === dados.serie)) throw new Error('Série fora do plano editorial');
-}
-
 async function inserir(db: TenantScopedRepository, dados: z.output<typeof criacao>, agora: Date) {
-  const id = await nextScopedId(db, 'tb_idea');
+  const id = await db.nextId('tb_idea');
   await db.execute(
     `INSERT INTO tb_idea (tb_tenant_id, id, origin, type, content, urgent, created_at, updated_at)
       VALUES (:tb_tenant_id, :id, 'manual', 'texto', :texto, :urgente, :agora, :agora)`,
@@ -164,12 +173,16 @@ export async function salvarClassificacao(
 export class IdeiaService {
   constructor(private readonly pool: MarketingPool) {}
 
-  criar(context: TenantContext, input: CriarIdeia): Promise<Ideia> {
+  criar(context: TenantContext, input: CriarIdeia, auditoria?: AuditoriaMcp): Promise<Ideia> {
     const dados = criacao.parse(input);
     return inTenantTransaction(this.pool, context, async (db) => {
       const agora = new Date();
       await conferirLimiteIdeias(db, await lerConfigAtiva(db), agora);
-      return inserir(db, dados, agora);
+      const ideia = await inserir(db, dados, agora);
+      await auditarMcp(db, auditoria, {
+        job: 'ideas_add', entidade: 'ideia', entidade_id: ideia.id, dados: { urgente: ideia.urgente }
+      });
+      return ideia;
     });
   }
 
@@ -190,7 +203,7 @@ export class IdeiaService {
       if (dados.tipo === 'texto' ? !dados.texto || caminho !== null : !caminho) {
         throw new RecusaCaptura('A mensagem não contém uma ideia válida.');
       }
-      const id = await nextScopedId(db, 'tb_idea');
+      const id = await db.nextId('tb_idea');
       await db.execute(
         `INSERT INTO tb_idea (tb_tenant_id, id, origin, author_link_id, type, content, media_path,
           urgent, channel_message_id, created_at, updated_at)
@@ -227,6 +240,7 @@ export class IdeiaService {
       if (row.status !== 'capturada' && row.status !== 'classificada') {
         throw new RecusaCaptura('Só é possível descartar ideias capturadas ou classificadas.');
       }
+      if (await temPostAtivo(db, id)) throw new RecusaCaptura('Ideia vinculada a um post ativo');
       await mudarIdeia(db, paraIdeia(row), 'descartada');
       return true;
     });
@@ -240,20 +254,31 @@ export class IdeiaService {
     return consultarIdeias(new TenantScopedRepository(this.pool, context), filtro);
   }
 
-  editar(context: TenantContext, id: number, input: EditarIdeia): Promise<Ideia> {
+  editar(context: TenantContext, id: number, input: EditarIdeia, auditoria?: AuditoriaMcp): Promise<Ideia> {
     const dados = edicao.parse(input);
     return inTenantTransaction(this.pool, context, async (db) => {
       const ideia = await lerIdeia(db, id);
       if (ideia.status === 'usada') throw new Error('Ideia usada não pode ser editada');
-      validarClassificacao((await lerConfigAtiva(db)).config, dados);
+      const erro = erroClassificacao((await lerConfigAtiva(db)).config, {
+        pilar: dados.pilar ?? ideia.pilar, publico: dados.publico ?? ideia.publico, serie: dados.serie ?? ideia.serie
+      });
+      if (erro) throw new Error(erro);
       const pedido = dados.status ?? (dados.pilar && ideia.status === 'capturada' ? 'classificada' : ideia.status);
+      if (pedido !== ideia.status && (ideia.status === 'em_pauta' || await temPostAtivo(db, id))) {
+        throw new Error('Ideia vinculada a um post ativo');
+      }
       const estado = pedido === ideia.status ? pedido : transicaoIdeia(ideia.status, pedido);
       if (estado === 'classificada' && !(dados.pilar ?? ideia.pilar)) throw new Error('Classificação exige um pilar');
-      return salvarClassificacao(db, ideia, dados, estado);
+      const atualizada = await salvarClassificacao(db, ideia, dados, estado);
+      const { status, pilar, publico, serie, urgente } = atualizada;
+      await auditarMcp(db, auditoria, {
+        job: 'ideas_update', entidade: 'ideia', entidade_id: id, dados: { status, pilar, publico, serie, urgente }
+      });
+      return atualizada;
     });
   }
 
-  mesclar(context: TenantContext, ids: number[], textoConsolidado: string): Promise<Ideia> {
+  mesclar(context: TenantContext, ids: number[], textoConsolidado: string, auditoria?: AuditoriaMcp): Promise<Ideia> {
     const originais = z.array(idEditorial).min(2).max(50).parse(ids);
     if (new Set(originais).size !== originais.length) throw new Error('IDs de ideias repetidos');
     const dados = criacao.parse({ texto: textoConsolidado });
@@ -262,10 +287,16 @@ export class IdeiaService {
       if (ideias.some(({ status }) => status !== 'capturada' && status !== 'classificada')) {
         throw new Error('A mesclagem exige ideias capturadas ou classificadas');
       }
+      for (const ideia of ideias) {
+        if (await temPostAtivo(db, ideia.id)) throw new Error('Ideia vinculada a um post ativo');
+      }
       const agora = new Date();
       await conferirLimiteIdeias(db, await lerConfigAtiva(db), agora);
       const consolidada = await inserir(db, dados, agora);
       for (const ideia of ideias) await mudarIdeia(db, ideia, 'usada', consolidada.id);
+      await auditarMcp(db, auditoria, {
+        job: 'ideas_merge', entidade: 'ideia', entidade_id: consolidada.id, dados: { originais }
+      });
       return consolidada;
     });
   }
@@ -275,7 +306,8 @@ export class IdeiaService {
     return inTenantTransaction(this.pool, context, async (db) => {
       const ideia = await lerIdeia(db, id);
       if (ideia.status !== 'capturada') throw new Error('A classificação por IA exige uma ideia capturada');
-      validarClassificacao((await lerConfigAtiva(db)).config, dados);
+      const erro = erroClassificacao((await lerConfigAtiva(db)).config, dados);
+      if (erro) throw new Error(erro);
       const resultado = await salvarClassificacao(db, ideia, dados, transicaoIdeia(ideia.status, 'classificada'));
       await gravarUso(db, consumo);
       await gravarDecisao(db, {

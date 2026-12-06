@@ -75,6 +75,11 @@ Guarde o token localmente. Para revogá-lo, use
 
 Substitua `{semana}` por uma semana ISO, como `2026-W49`. No Claude, você também
 pode pedir que use a skill `setes-agencia-conteudo`, se estiver instalada.
+Use `posts_discard` depois de confirmar com o editor que um rascunho excedente
+pode ser descartado. O descarte libera a posição e as ideias sem outro post
+ativo. As alterações pelo MCP gravam uma decisão em `tb_decision_log`. Envie
+`modelo` quando o identificador do modelo estiver disponível.
+
 O plano editorial também está disponível como recurso MCP
 `setes://plano/editorial`. O orquestrador encontra a semana pronta e envia o
 resumo aos chats vinculados. A aprovação humana continua sendo a etapa que
@@ -85,6 +90,28 @@ automática usa o provedor definido em `IA_PROVEDOR` no `.env` do orquestrador
 (`openai` para GPT ou `anthropic` para Claude). A transcrição usa Whisper da
 OpenAI nos dois modos. Você pode montar a semana em qualquer cliente MCP
 compatível, independentemente dessa escolha.
+
+## Aceite de uso real
+
+Aplique a migração 0004 com `pnpm migrate up` e compile com `pnpm build`.
+Para o teste de áudio, configure o bot e o webhook HTTPS pelo roteiro do
+README. Preencha as credenciais do modo de classificação e a tarifa do
+Whisper no `.env` local. Com MySQL e Redis ativos, rode `pnpm captura` e
+`pnpm orquestrador` em terminais separados.
+
+1. Vincule um chat de teste, envie um áudio identificável e anote a hora UTC e
+   o número da ideia devolvido pelo bot. Confira em `/ideias` ou `ideas_list`
+   que a ideia chegou a `classificada`.
+2. Confira a transcrição e os dois lançamentos de consumo. Isole o teste em
+   uma janela sem outros trabalhos para o mesmo cliente, pois `tb_usage`
+   registra o cliente e a operação. Anote somente o ID da ideia, o estado e
+   as operações `transcrever` e `classificar_ideia`.
+3. Com autorização, guarde exemplos de texto, áudio e foto para os testes após
+   substituir IDs de mensagens e chats, referências de arquivos e conteúdo
+   pessoal por valores de teste. Preserve a estrutura dos eventos do Telegram.
+4. No Claude Desktop, o Valdo executa o pedido semanal com as ideias já
+   registradas. Confira no calendário os rascunhos e a semana `pronta` para
+   revisão humana. Registre a semana ISO e os IDs dos rascunhos.
 
 ## ChatGPT no navegador
 

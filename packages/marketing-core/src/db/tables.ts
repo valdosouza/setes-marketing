@@ -13,7 +13,7 @@ export const tenantTables = {
     'theme script_json caption', ''],
   tb_post_has_idea: [`${control} post_id idea_id`, '', ''],
   tb_approval: [`${control} id post_id version decision channel_link_id decided_at`, 'comment', ''],
-  tb_week: [`${control} week cycle status ready_revision summary_done_revision`, 'theme', ''],
+  tb_week: [`${control} week cycle status ready_revision summary_done_revision summary_failed_revision summary_attempt`, 'theme summary_delivery_json', ''],
   tb_decision_log: [`${control} id job entity entity_id model`, 'input_summary decision_json reason', '']
 } as const;
 

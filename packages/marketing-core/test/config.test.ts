@@ -7,6 +7,20 @@ describe('TenantConfigSchema', () => {
     expect(() => TenantConfigSchema.parse(seed.config)).not.toThrow();
   });
 
+  it('preserva o perfil do Instagram e rejeita horário ou identificadores inválidos', () => {
+    const config = { ...seed.config, marca: { ...seed.config.marca, instagram: '@setes' } };
+    expect(TenantConfigSchema.parse(config).marca.instagram).toBe('@setes');
+    expect(() => TenantConfigSchema.parse({
+      ...config, publicos: [...config.publicos, config.publicos[0]]
+    })).toThrow(/repetidos/);
+    expect(() => TenantConfigSchema.parse({
+      ...config, horarios: { ...config.horarios, montar_semana: { dia: 'quinta', hora: '27:88' } }
+    })).toThrow(/entre 00:00 e 23:59/);
+    expect(() => TenantConfigSchema.parse({
+      ...config, palavras_chave: [{ palavra: 'N'.repeat(21), destino: 'Exemplo' }]
+    })).toThrow(/20 caracteres/);
+  });
+
   it('recusa pesos que não somam 100%', () => {
     const invalid = structuredClone(seed.config);
     invalid.pilares[0].peso_percentual = 31;
