@@ -11,7 +11,8 @@ const dinheiro = z.string().trim().min(1).pipe(z.coerce.number().finite().nonneg
 const esquema = z.object({
   OPENAI_API_KEY: z.string().trim().min(1),
   TELEGRAM_BOT_TOKEN: z.string().regex(/^\d+:[A-Za-z0-9_-]+$/),
-  WHISPER_USD_MINUTO: dinheiro
+  WHISPER_USD_MINUTO: dinheiro,
+  GERAR_PROPOSTAS_AUTOMATICAMENTE: z.enum(['true', 'false']).default('false')
 });
 
 async function main() {
@@ -21,8 +22,8 @@ async function main() {
   const pool = createMarketingPool(env);
   let fila: ReturnType<typeof criarFila> | undefined;
   try {
-    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 4');
-    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0004 pendente');
+    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 5');
+    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0005 pendente');
     const provedores = criarProvedores({
       raizMidia: env.MARKETING_MEDIA_ROOT, openaiKey: config.OPENAI_API_KEY,
       whisperUsdMinuto: config.WHISPER_USD_MINUTO, classificador
@@ -30,7 +31,8 @@ async function main() {
     const ativa = criarFila({
       pool, redis: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
       prefixo: 'setes-marketing-' + createHash('sha256').update(env.DB_DATABASE).digest('hex').slice(0, 16),
-      provedores, canal: new Telegram(config.TELEGRAM_BOT_TOKEN)
+      provedores, canal: new Telegram(config.TELEGRAM_BOT_TOKEN),
+      gerarAutomaticamente: config.GERAR_PROPOSTAS_AUTOMATICAMENTE === 'true'
     });
     fila = ativa;
     await Promise.all([ativa.worker.waitUntilReady(), ativa.queue.waitUntilReady()]);
@@ -63,7 +65,7 @@ main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     console.error('Configuração inválida em ' + error.issues.map((issue) => issue.path.join('.')).join(', '));
   } else {
-    console.error('Falha ao iniciar o orquestrador. Confira MySQL, migração 0004, Redis e tarifas configuradas.');
+    console.error('Falha ao iniciar o orquestrador. Confira MySQL, migração 0005, Redis e tarifas configuradas.');
   }
   process.exitCode = 1;
 });

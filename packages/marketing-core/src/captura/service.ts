@@ -1,3 +1,4 @@
+import type { PropostaService } from '../editorial/propostas.js';
 import { IdeiaService } from '../editorial/ideias.js';
 import { LimiteIdeiasAtingido } from '../editorial/uso.js';
 import type { TenantContext } from '../tenant/context.js';
@@ -9,11 +10,18 @@ export type ArmazenarMidia = (context: TenantContext, chave: string, arquivo: Ar
 
 const instrucao = 'Vincule este chat com /vincular CÓDIGO.';
 
+function numeroPositivo(texto?: string): number | undefined {
+  if (!texto || !/^[1-9]\d{0,9}$/.test(texto)) return undefined;
+  const numero = Number(texto);
+  return numero <= 2_147_483_647 ? numero : undefined;
+}
+
 export class CapturaService {
   constructor(
     private readonly vinculos: VinculoCanalService,
     private readonly ideias: IdeiaService,
-    private readonly armazenar: ArmazenarMidia
+    private readonly armazenar: ArmazenarMidia,
+    private readonly propostas?: PropostaService
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -56,7 +64,27 @@ export class CapturaService {
       return await this.ideias.descartarDoCanal(vinculo, canal.nome, numero)
         ? 'Ideia #' + numero + ' descartada.' : 'Ideia não encontrada.';
     }
+    if (this.propostas && canal.nome === 'telegram') {
+      if (comando === '/gerar') {
+        const id = numeroPositivo(argumentos[0]);
+        if (!id || argumentos.length !== 1) return 'Use /gerar ID.';
+        return this.propostas.solicitar(vinculo, id);
+      }
+      if (comando === '/aprovar') {
+        const partes = argumentos[0]?.split('-');
+        const id = numeroPositivo(partes?.[0]);
+        const revisao = numeroPositivo(partes?.[1]);
+        const escolha = argumentos[1]?.toUpperCase();
+        if (!id || !revisao || partes?.length !== 2 || argumentos.length !== 2 || (escolha !== 'A' && escolha !== 'B')) {
+          return 'Use o comando /aprovar que aparece na mensagem das propostas.';
+        }
+        return this.propostas.aprovar(vinculo, id, revisao, escolha);
+      }
+    }
     if (comando && comando !== '/urgente') {
+      if (this.propostas && canal.nome === 'telegram') {
+        return 'Comandos disponíveis: /ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';
+      }
       return 'Comandos disponíveis: /ideias, /urgente TEXTO e /descartar ID.';
     }
 

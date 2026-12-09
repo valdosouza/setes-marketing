@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { expect } from 'vitest';
 import {
-  CapturaService, IdeiaService, PostService, ProcessamentoService, SemanaService, TenantAdminService, TenantScopedRepository,
+  CapturaService, IdeiaService, PostService, ProcessamentoService, PropostaService, SemanaService, TenantAdminService, TenantScopedRepository,
   VinculoCanalService, type MarketingPool, type TenantSeed
 } from '@setes/marketing-core';
 import { criarFila } from '../src/fila.js';
@@ -42,10 +42,13 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
     expect(await vinculos.vincular('telegram', chat, code)).toBe(true);
   }
 
-  const captura = new CapturaService(vinculos, ideias, async (ctx) => ctx.tenantId + '/' + 'a'.repeat(64) + '.oga');
-  await captura.receber({
+  const captura = new CapturaService(
+    vinculos, ideias, async (ctx) => ctx.tenantId + '/' + 'a'.repeat(64) + '.oga', new PropostaService(pool)
+  );
+  const canal = {
     nome: 'telegram', enviar: enviados, baixar: async () => ({ bytes: new Uint8Array([1, 2]), extensao: 'oga' })
-  }, { chat: '91001', id: '99', anexo: { id: 'voz', tipo: 'audio' } });
+  };
+  await captura.receber(canal, { chat: '91001', id: '99', anexo: { id: 'voz', tipo: 'audio' } });
   await captura.receber({
     nome: 'telegram', enviar: enviados, baixar: async () => ({ bytes: new Uint8Array([1, 2]), extensao: 'jpg' })
   }, { chat: '92001', id: '100', anexo: { id: 'foto', tipo: 'imagem' } });
@@ -62,17 +65,38 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
   const imagens: number[] = [];
   const erros: string[] = [];
   let bloquearSegundoChat = true;
+  let geracoes = 0;
+  let falharPrimeiroEnvioProposta = true;
   let ativosB = 0;
   let picoB = 0;
   const fila = criarFila({
     pool, redis, prefixo: 'setes-teste-' + randomUUID(), atrasoMs: 75, erro: (msg) => erros.push(msg),
+    gerarAutomaticamente: true,
     canal: { async enviar(chat, texto) {
+      if (falharPrimeiroEnvioProposta && texto.startsWith('Duas opções de post')) {
+        falharPrimeiroEnvioProposta = false;
+        throw new Error('Falha simulada no envio das propostas');
+      }
       if (bloquearSegundoChat && chat === '91002' && texto.startsWith('Resumo da semana')) {
         throw new Error('Falha simulada no segundo destinatário');
       }
       await enviados(chat, texto);
     } },
     provedores: {
+      async gerarOpcoes(config, ideia) {
+        if (ideia.texto !== 'Discutir emissão fiscal em dezembro') {
+          throw new Error('Ideia criada por outro cenário da suíte');
+        }
+        expect(config.pilares.some(({ id }) => id === ideia.pilar)).toBe(true);
+        geracoes++;
+        return {
+          dados: [
+            { gancho: 'Nota sem susto', texto: 'Confira a nota antes de emitir.', legenda: 'O que você confere primeiro?' },
+            { gancho: 'Erros que atrasam a emissão', texto: 'Separe os dados fiscais antes de começar.', legenda: 'Como você se prepara?' }
+          ],
+          consumo: { job: 'gerar_propostas', provedor: 'openai', modelo: 'gpt-5.4-mini', custo_usd: 0.00001 }
+        };
+      },
       async transcrever(id, caminho) {
         expect(caminho.startsWith(String(id) + '/')).toBe(true);
         transcritas.push(caminho);
@@ -148,6 +172,30 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
     expect((await ideias.obter(b, invalida.id)).status).toBe('capturada');
     expect(msgs.some(({ chat }) => chat === '92002')).toBe(false);
     expect(erros.length).toBeGreaterThan(0);
+
+    await fila.agendarPendentes();
+    await ate(async () => {
+      const [rows] = await dbA.execute(
+        "SELECT idea_id FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id AND status = 'enviada'"
+      );
+      return Array.isArray(rows) && rows.length === 1;
+    });
+    expect(msgs.filter(({ texto }) => texto.startsWith('Duas opções de post')).map(({ chat }) => chat)).toEqual(['91001']);
+    expect(geracoes).toBe(1);
+    await captura.receber(canal, { chat: '91002', id: '101', texto: '/aprovar 1-1 A' });
+    expect(msgs.at(-1)?.texto).toMatch(/Só um aprovador/);
+    await captura.receber(canal, { chat: '92001', id: '102', texto: '/aprovar 1-1 A' });
+    expect(msgs.at(-1)?.texto).toMatch(/Proposta indisponível/);
+    await Promise.all([
+      captura.receber(canal, { chat: '91001', id: '103', texto: '/aprovar 1-1 A' }),
+      captura.receber(canal, { chat: '91001', id: '104', texto: '/aprovar 1-1 B' })
+    ]);
+    const [escolhida] = await dbA.execute(
+      'SELECT status, chosen_option FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id AND idea_id = 1'
+    );
+    expect(escolhida).toEqual([{ status: 'aprovada', chosen_option: expect.stringMatching(/^[AB]$/) }]);
+    expect(msgs.filter(({ texto }) => /^Opção [AB] aprovada/.test(texto))).toHaveLength(1);
+    expect(msgs.filter(({ texto }) => texto.includes('já foi aprovada'))).toHaveLength(1);
 
     const semana = '2026-W44';
     await posts.criarRascunho(a, {

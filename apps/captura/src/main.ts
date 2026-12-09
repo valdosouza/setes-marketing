@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import {
-  CapturaService, createMarketingPool, IdeiaService, parseMarketingEnv, VinculoCanalService
+  CapturaService, createMarketingPool, IdeiaService, parseMarketingEnv, PropostaService, VinculoCanalService
 } from '@setes/marketing-core';
 import { criarServidor } from './http.js';
 import { armazenamentoLocal } from './midia.js';
@@ -17,10 +17,10 @@ async function main(): Promise<void> {
   }).parse(process.env);
   const pool = createMarketingPool(env);
   try {
-    const [mig] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 2');
-    if (!Array.isArray(mig) || mig.length !== 1) throw new Error('Migração 0002 pendente');
+    const [mig] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 5');
+    if (!Array.isArray(mig) || mig.length !== 1) throw new Error('Migração 0005 pendente');
     const captura = new CapturaService(new VinculoCanalService(pool), new IdeiaService(pool),
-      armazenamentoLocal(env.MARKETING_MEDIA_ROOT));
+      armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool));
     const server = criarServidor(captura, new Telegram(config.TELEGRAM_BOT_TOKEN), config.TELEGRAM_WEBHOOK_SECRET);
     await new Promise<void>((ok, erro) => {
       server.once('error', erro);
@@ -42,7 +42,7 @@ main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     console.error('Configuração inválida em: ' + error.issues.map((issue) => issue.path.join('.')).join(', '));
   } else {
-    console.error('Falha ao iniciar a captura. Confira o MySQL, a migração 0002 e a porta do servidor.');
+    console.error('Falha ao iniciar a captura. Confira o MySQL, a migração 0005 e a porta do servidor.');
   }
   process.exitCode = 1;
 });

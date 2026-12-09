@@ -41,6 +41,7 @@ export {
 } from './captura/canal.js';
 export { CapturaService, type ArmazenarMidia } from './captura/service.js';
 export { ProcessamentoService, type Tarefa, type TarefaIdeia, type TarefaSemana } from './processamento/service.js';
+export { PropostaService, formatarPropostas, type TarefaProposta } from './editorial/propostas.js';
 export { LimiteIdeiasAtingido } from './editorial/uso.js';
 export { idEditorial, CriarIdeiaSchema, FiltrarIdeiasSchema, EditarIdeiaSchema } from './editorial/ideias.js';
 export { CriarPostSchema, EditarPostSchema } from './editorial/posts.js';

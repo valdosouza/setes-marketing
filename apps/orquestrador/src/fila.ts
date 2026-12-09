@@ -1,11 +1,13 @@
 import { DelayedError, Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
 import { z } from 'zod';
-import type { MarketingPool, CanalMensagem, Tarefa } from '@setes/marketing-core';
-import { ProcessamentoService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
+import type { MarketingPool, CanalMensagem, Tarefa, TarefaProposta } from '@setes/marketing-core';
+import { formatarPropostas, ProcessamentoService, PropostaService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
 import type { Provedores } from './provedores.js';
 
 const id = z.number().int().positive().max(2_147_483_647);
+type TarefaFila = Tarefa | TarefaProposta;
 const tarefaSchema = z.union([
+  z.object({ tipo: z.literal('gerar_propostas'), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.enum(['transcrever', 'classificar_ideia']), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.literal('enviar_resumo_semana'), tenant_id: id, semana: z.string().regex(/^\d{4}-W\d{2}$/), revisao: id,
     tentativa: z.number().int().nonnegative().optional() })
@@ -15,7 +17,7 @@ const jobSchema = z.union([
 ]);
 const queueName = 'marketing';
 
-function jobId(tarefa: Tarefa): string {
+function jobId(tarefa: TarefaFila): string {
   const alvo = tarefa.tipo === 'enviar_resumo_semana' ? tarefa.semana : tarefa.id;
   const partes = [tarefa.tipo, tarefa.tenant_id, alvo, tarefa.revisao];
   if (tarefa.tipo === 'enviar_resumo_semana' && tarefa.tentativa) partes.push(tarefa.tentativa);
@@ -79,10 +81,12 @@ function blocosResumo(semana: string, posts: { dia: string; serie: string; tema:
 
 export function criarFila(opcoes: {
   pool: MarketingPool; redis: string; prefixo: string; provedores: Provedores; canal: Pick<CanalMensagem, 'enviar'>;
+  gerarAutomaticamente?: boolean;
   atrasoMs?: number;
   erro?: (mensagem: string) => void;
 }) {
   const service = new ProcessamentoService(opcoes.pool);
+  const propostas = new PropostaService(opcoes.pool);
   const atraso = opcoes.atrasoMs ?? 2000;
   const defaults = {
     attempts: 3, backoff: { type: 'exponential', delay: atraso },
@@ -98,14 +102,41 @@ export function criarFila(opcoes: {
     await queue.add(tarefa.tipo, tarefa, { jobId: jobId(tarefa) });
   }
 
-  async function enviar(tarefa: Tarefa, textos: string[], somenteAprovadores: boolean) {
+  async function enviar(tarefa: TarefaFila, textos: string[], somenteAprovadores: boolean) {
     const context = TenantContext.create(tarefa.tenant_id);
     for (const chat of await service.chats(context, somenteAprovadores)) {
       for (const texto of textos) await opcoes.canal.enviar(chat, texto);
     }
   }
 
-  async function processar(tarefa: Tarefa, context: TenantContext) {
+  async function processarPropostas(tarefa: TarefaProposta, context: TenantContext) {
+    let item = await propostas.preparar(context, tarefa);
+    if (!item) return;
+    if (item.etapa === 'gerar') {
+      if (!opcoes.provedores.gerarOpcoes) throw new UnrecoverableError('Geração indisponível');
+      const resposta = await opcoes.provedores.gerarOpcoes(item.config, item.ideia);
+      if (!(await propostas.registrar(context, tarefa, item.hash, resposta.dados, resposta.consumo))) {
+        throw new Error('Não foi possível gravar as duas propostas');
+      }
+      item = await propostas.preparar(context, tarefa);
+    }
+    if (!item) return;
+    if (item.etapa !== 'entregar') throw new UnrecoverableError('Proposta sem ideia válida ou sem aprovador');
+    const texto = formatarPropostas(tarefa.id, tarefa.revisao, item.opcoes);
+    let falhou = false;
+    for (const destino of item.destinos) {
+      try { await opcoes.canal.enviar(destino.chat_id, texto); } catch {
+        falhou = true;
+        continue;
+      }
+      await propostas.confirmarEnvio(context, tarefa, destino.id);
+    }
+    if (falhou) throw new Error('Falha ao enviar propostas');
+    await propostas.finalizar(context, tarefa, false);
+  }
+
+  async function processar(tarefa: TarefaFila, context: TenantContext) {
+    if (tarefa.tipo === 'gerar_propostas') return processarPropostas(tarefa, context);
     if (tarefa.tipo === 'enviar_resumo_semana') {
       const resumo = await service.resumo(context, tarefa);
       if (!resumo) return;
@@ -150,7 +181,9 @@ export function criarFila(opcoes: {
         ? { tenantId: context.tenantId, caminho: ideia.caminho } : undefined;
       if (!texto && !imagem) throw new UnrecoverableError('Ideia sem conteúdo para classificar');
       const resposta = await opcoes.provedores.classificar(ideia.config, texto, ideia.falhas > 0, imagem);
-      const resultado = await service.registrarClassificacao(context, tarefa, resposta.dados, resposta.consumo, ideia.config);
+      const resultado = await service.registrarClassificacao(
+        context, tarefa, resposta.dados, resposta.consumo, ideia.config, opcoes.gerarAutomaticamente
+      );
       if (resultado !== 'inválida') return;
     }
   }
@@ -181,7 +214,8 @@ export function criarFila(opcoes: {
           await queue.add('notificar_falha', { tipo: 'notificar_falha', tenant_id: dados.tenant_id, tarefa: dados }, {
             jobId: 'aviso-' + jobId(dados), removeOnComplete: { age: 86_400 }
           });
-          await service.finalizar(context, dados, true);
+          if (dados.tipo === 'gerar_propostas') await propostas.finalizar(context, dados, true);
+          else await service.finalizar(context, dados, true);
         }
         const mensagem = 'Falha no processamento ' + dados.tipo;
         if (permanente) throw new UnrecoverableError(mensagem);
@@ -203,7 +237,8 @@ export function criarFila(opcoes: {
     queue, worker,
     async agendarPendentes() {
       for (const context of await service.clientesAtivos()) {
-        const tarefas = await service.pendentes(context);
+        const tarefas: TarefaFila[] = await service.pendentes(context);
+        if (opcoes.provedores.gerarOpcoes) tarefas.push(...await propostas.pendentes(context));
         if (tarefas.length) {
           await queue.addBulk(tarefas.map((tarefa) => ({
             name: tarefa.tipo, data: tarefa, opts: { jobId: jobId(tarefa) }

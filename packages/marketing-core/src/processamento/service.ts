@@ -7,6 +7,7 @@ import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import { inicioSemanaIso } from '../editorial/calendario.js';
 import { classificacao, lerIdeia, salvarClassificacao } from '../editorial/ideias.js';
 import { listarPostsDaSemana } from '../editorial/posts.js';
+import { enfileirarPropostas } from '../editorial/propostas.js';
 import { conferirLimiteIdeias, gravarDecisao, gravarUso, type Consumo } from '../editorial/uso.js';
 import { TenantContext } from '../tenant/context.js';
 
@@ -15,13 +16,13 @@ export type TarefaSemana = { tipo: 'enviar_resumo_semana'; tenant_id: number; se
 export type Tarefa = TarefaIdeia | TarefaSemana;
 
 type LinhaIdeia = RowDataPacket & {
-  id: number; type: string; media_path: string | null; content: string | null; transcription: string | null;
+  id: number; origin: string; type: string; media_path: string | null; content: string | null; transcription: string | null;
   processing_revision: number; classification_failures: number; urgent: 'S' | 'N';
 };
 
 async function ideiaPendente(db: TenantScopedRepository, tarefa: TarefaIdeia) {
   const [rows] = await db.execute<LinhaIdeia[]>(
-    `SELECT id, type, media_path, content, transcription, processing_revision, classification_failures, urgent
+    `SELECT id, origin, type, media_path, content, transcription, processing_revision, classification_failures, urgent
       FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND processing_revision = :revisao
         AND status = 'capturada' AND processing_failed = 'N' AND deleted = 'N'`,
     { id: tarefa.id, revisao: tarefa.revisao }
@@ -111,7 +112,8 @@ export class ProcessamentoService {
   }
 
   registrarClassificacao(
-    context: TenantContext, tarefa: TarefaIdeia, resposta: unknown, consumo: Consumo, config: TenantConfig
+    context: TenantContext, tarefa: TarefaIdeia, resposta: unknown, consumo: Consumo, config: TenantConfig,
+    gerarPropostas = false
   ): Promise<'classificada' | 'inválida' | 'encerrada'> {
     return inTenantTransaction(this.pool, context, async (db) => {
       await gravarUso(db, consumo);
@@ -138,6 +140,9 @@ export class ProcessamentoService {
       await salvarClassificacao(db, anterior, decisao, 'classificada');
       await gravarDecisao(db, { job: consumo.job, entidade: 'ideia', entidade_id: tarefa.id,
         dados: decisao, modelo: consumo.modelo });
+      if (gerarPropostas && ideia.origin === 'telegram' && ideia.type !== 'imagem') {
+        await enfileirarPropostas(db, tarefa.id);
+      }
       return 'classificada';
     }, false);
   }

@@ -39,10 +39,10 @@ beforeAll(async () => {
     'SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()'
   );
   expect(existing).toHaveLength(0);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(4);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(5);
   expect(await migrateUp(pool, dbPath('migrations'))).toBe(0);
-  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(4);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(4);
+  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(5);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(5);
 }, 30_000);
 
 afterAll(async () => { await pool?.end(); });
@@ -209,7 +209,7 @@ it.skipIf(!testDb)('valida migrações, isolamento e saída no MySQL', async () 
       SELECT table_name AS tbl, column_name AS col, referenced_table_name AS target,
              referenced_column_name AS target_col, referenced_table_schema = DATABASE() AS same_schema
       FROM information_schema.key_column_usage
-      WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL AND column_name = 'tb_tenant_id'`);
+      WHERE table_schema = DATABASE() AND referenced_table_name = 'tb_tenant' AND column_name = 'tb_tenant_id'`);
     expect(foreignKeys.map(({ tbl }) => tbl).sort()).toEqual(scoped);
     for (const key of foreignKeys) {
       expect(key).toMatchObject({ col: 'tb_tenant_id', target: 'tb_tenant', target_col: 'id', same_schema: 1 });

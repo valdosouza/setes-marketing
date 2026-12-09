@@ -47,9 +47,40 @@ Use `/ideias` para ler as últimas cinco ideias, `/urgente TEXTO` para registrar
 uma ideia urgente e `/descartar ID` para descartá-la. O papel aprovador acessa
 as ideias do cliente. O papel colaborador acessa as próprias ideias.
 
+## Duas propostas por ideia
+
+Com a migração `0005` aplicada e o orquestrador rodando, um chat vinculado como
+aprovador pode usar `/gerar ID` para solicitar duas opções de post de uma ideia
+que já aparece como `classificada` em `/ideias`. Cada opção tem gancho, texto e
+legenda. A geração usa a API da OpenAI e a voz e o catálogo do cliente.
+
+O bot envia as opções aos chats aprovadores. Use um dos comandos
+`/aprovar ID-TENTATIVA A` ou `/aprovar ID-TENTATIVA B` que aparecem na mensagem.
+A escolha, a versão e o vínculo do aprovador ficam registrados no banco. A
+proposta fica disponível para uso editorial. A publicação no Instagram é manual.
+
+Para gerar automaticamente após classificar novas ideias de texto ou áudio vindas
+do Telegram, defina `GERAR_PROPOSTAS_AUTOMATICAMENTE=true` no `.env` e reinicie
+o orquestrador. Use `/gerar ID` também para pedir uma nova tentativa após falha.
+
+### Ensaio local
+
+1. Use um bot exclusivo de teste e mantenha o webhook do bot já usado na
+   SaveInCloud. Preencha o `.env` local, inclusive `OPENAI_API_KEY` para o
+   orquestrador, e faça `docker compose up -d --wait mysql redis`,
+   `pnpm migrate up`, `pnpm seed` e `pnpm build`. O MySQL do Docker usa a
+   porta local `3307`.
+2. Rode `pnpm captura` e `pnpm orquestrador` em terminais separados. Crie
+   um túnel HTTPS para a porta da captura e registre o webhook do bot
+   de teste no caminho `/telegram/webhook` com o segredo do ambiente.
+3. Gere o código com `pnpm admin tenant:link-code --slug setes --papel aprovador`,
+   vincule o chat, mande um texto e confira o ID em `/ideias`. Repita com
+   um áudio. Espere a classificação, solicite as opções com `/gerar ID` e
+   aprove uma delas. O bot confirma qual opção foi escolhida.
+
 ## Processamento em fila
 
-Com a conexão ao MySQL configurada, aplique as migrações até a `0004` e use a
+Com a conexão ao MySQL configurada, aplique as migrações até a `0005` e use a
 mesma `MARKETING_MEDIA_ROOT` da captura. Configure `REDIS_URL`, `TELEGRAM_BOT_TOKEN`,
 `OPENAI_API_KEY` e a tarifa `WHISPER_USD_MINUTO` no ambiente ou em `.env`.
 Escolha o classificador de ideias no `.env` e reinicie o orquestrador após trocar.
