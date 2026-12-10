@@ -3,7 +3,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Consumo, TenantConfig } from '@setes/marketing-core';
-import type { configurarClassificador } from './classificador-config.js';
+import type { ConfiguracaoClaude, configurarClassificador } from './classificador-config.js';
 
 type RespostaIA = { dados: unknown; consumo: Consumo };
 type Midia = { tenantId: number; caminho: string };
@@ -14,6 +14,14 @@ export interface Provedores {
   }): Promise<RespostaIA>;
   classificar(config: TenantConfig, texto: string, corrigir: boolean, imagem?: Midia): Promise<RespostaIA>;
 }
+
+export const modeloOpenaiSchema = z.enum(['gpt-5.4-mini', 'gpt-6-luna']).default('gpt-5.4-mini');
+type ModeloOpenai = z.infer<typeof modeloOpenaiSchema>;
+
+const tarifasOpenai: Record<ModeloOpenai, { entrada: number; cache: number; saida: number }> = {
+  'gpt-5.4-mini': { entrada: 0.75, cache: 0.075, saida: 4.5 },
+  'gpt-6-luna': { entrada: 0.10, cache: 0.01, saida: 0.50 }
+};
 
 const tokens = z.number().int().nonnegative();
 const respostaGpt = z.object({
@@ -59,9 +67,9 @@ function lerJson(texto: string | null): unknown {
 type Imagem = { mime: ReturnType<typeof mimeImagem>; base64: string };
 
 async function chamarGpt(
-  apiKey: string, instrucao: string, ideia: string, job: 'classificar_ideia' | 'gerar_propostas', imagem?: Imagem
+  apiKey: string, modelo: ModeloOpenai, instrucao: string, ideia: string,
+  job: 'classificar_ideia' | 'gerar_propostas', imagem?: Imagem
 ): Promise<RespostaIA> {
-  const modelo = 'gpt-5.4-mini';
   const content = imagem ? [
     { type: 'text', text: ideia },
     { type: 'image_url', image_url: { url: 'data:' + imagem.mime + ';base64,' + imagem.base64 } }
@@ -70,7 +78,10 @@ async function chamarGpt(
     method: 'POST', signal: AbortSignal.timeout(45_000), redirect: 'error',
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: modelo, store: false, max_completion_tokens: job === 'gerar_propostas' ? 2300 : 512, response_format: { type: 'json_object' },
+      model: modelo, store: false,
+      ...(modelo === 'gpt-6-luna' ? { reasoning_effort: 'none' } : {}),
+      max_completion_tokens: job === 'gerar_propostas' ? 2300 : 512,
+      response_format: { type: 'json_object' },
       messages: [{ role: 'developer', content: instrucao }, { role: 'user', content }]
     })
   });
@@ -82,21 +93,65 @@ async function chamarGpt(
   const cache = usage.prompt_tokens_details?.cached_tokens ?? 0;
   const entrada = usage.prompt_tokens - cache;
   if (entrada < 0) throw new Error('Contagem de tokens em cache inválida');
+  const tarifa = tarifasOpenai[modelo];
   return {
     dados: lerJson(choices[0].message.content),
     consumo: { job, provedor: 'openai', modelo,
       tokens_entrada: entrada, tokens_cache: cache, tokens_saida: usage.completion_tokens,
-      custo_usd: (entrada * 0.75 + cache * 0.075 + usage.completion_tokens * 4.5) / 1_000_000 }
+      custo_usd: (entrada * tarifa.entrada + cache * tarifa.cache + usage.completion_tokens * tarifa.saida) / 1_000_000 }
+  };
+}
+
+function criarChamadaClaude(config: ConfiguracaoClaude) {
+  const claude = new Anthropic({ apiKey: config.apiKey, maxRetries: 0, timeout: 45_000 });
+  return async (
+    instrucao: string, ideia: string, job: 'classificar_ideia' | 'gerar_propostas', imagem?: Imagem
+  ): Promise<RespostaIA> => {
+    const conteudo: Anthropic.Messages.ContentBlockParam[] = [{ type: 'text', text: ideia }];
+    if (imagem) {
+      conteudo.push({
+        type: 'image', source: { type: 'base64', media_type: imagem.mime, data: imagem.base64 }
+      });
+    }
+    const resposta = await claude.messages.create({
+      model: config.modelo,
+      max_tokens: job === 'gerar_propostas' ? 2300 : 512,
+      ...(config.modelo === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' as const } } : {}),
+      system: [{
+        type: 'text',
+        text: instrucao,
+        cache_control: { type: 'ephemeral' }
+      }],
+      messages: [{ role: 'user', content: conteudo }]
+    });
+    const entrada = resposta.usage.input_tokens;
+    const saida = resposta.usage.output_tokens;
+    const cacheLido = resposta.usage.cache_read_input_tokens ?? 0;
+    const cacheEscrito = resposta.usage.cache_creation_input_tokens ?? 0;
+    const tarifa = config.tarifas ?? { entrada: 0.1, saida: 0.5, cacheLeitura: 0.01, cacheEscrita: 0.125 };
+    const multiplicador = !config.tarifas && entrada + cacheLido + cacheEscrito > 100_000 ? 5 : 1;
+    const custo = (entrada * tarifa.entrada + saida * tarifa.saida +
+      cacheLido * tarifa.cacheLeitura + cacheEscrito * tarifa.cacheEscrita) * multiplicador / 1_000_000;
+    const bruto = resposta.content.map((bloco) => bloco.type === 'text' ? bloco.text : '').join('');
+    return {
+      dados: lerJson(bruto),
+      consumo: { job, modelo: config.modelo, provedor: 'anthropic',
+        tokens_entrada: entrada, tokens_saida: saida, tokens_cache: cacheLido + cacheEscrito, custo_usd: custo }
+    };
   };
 }
 
 export function criarProvedores(opcoes: {
   raizMidia: string; openaiKey: string; whisperUsdMinuto: number;
+  modeloOpenai?: ModeloOpenai;
+  geradorClaude?: ConfiguracaoClaude | undefined;
   classificador: ReturnType<typeof configurarClassificador>;
 }): Provedores {
   const configIA = opcoes.classificador;
-  const claude = configIA.provedor === 'anthropic'
-    ? new Anthropic({ apiKey: configIA.apiKey, maxRetries: 0, timeout: 45_000 }) : undefined;
+  const modeloOpenai = modeloOpenaiSchema.parse(opcoes.modeloOpenai);
+  const claude = configIA.provedor === 'anthropic' ? criarChamadaClaude(configIA) : undefined;
+  const gerarComClaude = opcoes.geradorClaude === configIA ? claude
+    : opcoes.geradorClaude && criarChamadaClaude(opcoes.geradorClaude);
   return {
     async transcrever(tenantId, caminho) {
       const { nome, bytes } = await lerMidia(opcoes.raizMidia, { tenantId, caminho }, 20 * 1024 * 1024);
@@ -140,7 +195,10 @@ export function criarProvedores(opcoes: {
         serie: config.series.find(({ id }) => id === ideia.serie),
         palavras_chave: config.palavras_chave.map(({ palavra }) => palavra)
       };
-      const resposta = await chamarGpt(opcoes.openaiKey, instrucao, JSON.stringify(contexto), 'gerar_propostas');
+      const dados = JSON.stringify(contexto);
+      const resposta = gerarComClaude
+        ? await gerarComClaude(instrucao, dados, 'gerar_propostas')
+        : await chamarGpt(opcoes.openaiKey, modeloOpenai, instrucao, dados, 'gerar_propostas');
       const saida = z.object({ opcoes: z.unknown() }).safeParse(resposta.dados);
       return { dados: saida.success ? saida.data.opcoes : undefined, consumo: resposta.consumo };
     },
@@ -159,40 +217,10 @@ export function criarProvedores(opcoes: {
         const { nome, bytes } = await lerMidia(opcoes.raizMidia, imagem, 7_500_000);
         foto = { mime: mimeImagem(nome), base64: bytes.toString('base64') };
       }
-      if (!claude || configIA.provedor === 'openai') {
-        return chamarGpt(opcoes.openaiKey, instrucao, ideia, 'classificar_ideia', foto);
+      if (!claude) {
+        return chamarGpt(opcoes.openaiKey, modeloOpenai, instrucao, ideia, 'classificar_ideia', foto);
       }
-      const conteudo: Anthropic.Messages.ContentBlockParam[] = [{ type: 'text', text: ideia }];
-      if (foto) {
-        conteudo.push({
-          type: 'image', source: { type: 'base64', media_type: foto.mime, data: foto.base64 }
-        });
-      }
-      const resposta = await claude.messages.create({
-        model: configIA.modelo,
-        max_tokens: 512,
-        thinking: { type: 'disabled' },
-        system: [{
-          type: 'text',
-          text: instrucao,
-          cache_control: { type: 'ephemeral' }
-        }],
-        messages: [{ role: 'user', content: conteudo }]
-      });
-      const entrada = resposta.usage.input_tokens;
-      const saida = resposta.usage.output_tokens;
-      const cacheLido = resposta.usage.cache_read_input_tokens ?? 0;
-      const cacheEscrito = resposta.usage.cache_creation_input_tokens ?? 0;
-      const tarifa = configIA.tarifas ?? { entrada: 0.1, saida: 0.5, cacheLeitura: 0.01, cacheEscrita: 0.125 };
-      const multiplicador = !configIA.tarifas && entrada + cacheLido + cacheEscrito > 100_000 ? 5 : 1;
-      const custo = (entrada * tarifa.entrada + saida * tarifa.saida +
-        cacheLido * tarifa.cacheLeitura + cacheEscrito * tarifa.cacheEscrita) * multiplicador / 1_000_000;
-      const bruto = resposta.content.map((bloco) => bloco.type === 'text' ? bloco.text : '').join('');
-      return {
-        dados: lerJson(bruto),
-        consumo: { job: 'classificar_ideia', modelo: configIA.modelo, provedor: 'anthropic',
-          tokens_entrada: entrada, tokens_saida: saida, tokens_cache: cacheLido + cacheEscrito, custo_usd: custo }
-      };
+      return claude(instrucao, ideia, 'classificar_ideia', foto);
     }
   };
 }

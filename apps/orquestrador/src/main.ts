@@ -4,12 +4,13 @@ import { z } from 'zod';
 import { Telegram } from '@setes/captura/telegram';
 import { createMarketingPool, parseMarketingEnv } from '@setes/marketing-core';
 import { criarFila } from './fila.js';
-import { criarProvedores } from './provedores.js';
-import { configurarClassificador } from './classificador-config.js';
+import { criarProvedores, modeloOpenaiSchema } from './provedores.js';
+import { configurarClassificador, configurarGerador } from './classificador-config.js';
 
 const dinheiro = z.string().trim().min(1).pipe(z.coerce.number().finite().nonnegative().max(500));
 const esquema = z.object({
   OPENAI_API_KEY: z.string().trim().min(1),
+  OPENAI_MODEL: modeloOpenaiSchema,
   TELEGRAM_BOT_TOKEN: z.string().regex(/^\d+:[A-Za-z0-9_-]+$/),
   WHISPER_USD_MINUTO: dinheiro,
   GERAR_PROPOSTAS_AUTOMATICAMENTE: z.enum(['true', 'false']).default('false')
@@ -19,6 +20,7 @@ async function main() {
   const env = parseMarketingEnv(process.env);
   const config = esquema.parse(process.env);
   const classificador = configurarClassificador(process.env);
+  const geradorClaude = configurarGerador(process.env, classificador);
   const pool = createMarketingPool(env);
   let fila: ReturnType<typeof criarFila> | undefined;
   try {
@@ -26,7 +28,7 @@ async function main() {
     if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0005 pendente');
     const provedores = criarProvedores({
       raizMidia: env.MARKETING_MEDIA_ROOT, openaiKey: config.OPENAI_API_KEY,
-      whisperUsdMinuto: config.WHISPER_USD_MINUTO, classificador
+      whisperUsdMinuto: config.WHISPER_USD_MINUTO, modeloOpenai: config.OPENAI_MODEL, classificador, geradorClaude
     });
     const ativa = criarFila({
       pool, redis: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
@@ -54,7 +56,9 @@ async function main() {
     process.once('SIGINT', fechar);
     process.once('SIGTERM', fechar);
     disparar();
-    console.log('Orquestrador de marketing iniciado com classificador ' + classificador.provedor);
+    const modeloClassificador = classificador.provedor === 'openai' ? config.OPENAI_MODEL : classificador.modelo;
+    const modeloGerador = geradorClaude?.modelo ?? config.OPENAI_MODEL;
+    console.log('Orquestrador iniciado. Classificador: ' + modeloClassificador + '. Geração: ' + modeloGerador + '.');
   } catch (error) {
     try { await fila?.fechar(); } finally { await pool.end(); }
     throw error;

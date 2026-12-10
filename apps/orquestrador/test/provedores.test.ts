@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { expect, it, vi } from 'vitest';
 import { TenantConfigSchema } from '@setes/marketing-core';
 import { criarProvedores } from '../src/provedores.js';
-import { configurarClassificador } from '../src/classificador-config.js';
+import { configurarClassificador, configurarGerador } from '../src/classificador-config.js';
 import seed from '../../../db/seeds/tenant-setes.json';
 
 it('envia áudio ao Whisper e uma foto sem legenda ao Claude, com medição e cache', async () => {
@@ -91,9 +91,75 @@ it('envia áudio ao Whisper e uma foto sem legenda ao Claude, com medição e ca
   }
 });
 
+it('envia classificação e geração ao Luna com as tarifas do modelo', async () => {
+  const requisitar = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+    const pedido = JSON.parse(String(init?.body));
+    expect(pedido).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none' });
+    return Response.json({
+      choices: [{ message: { content: '{"opcoes":[]}' } }],
+      usage: { prompt_tokens: 100, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 40 } }
+    });
+  });
+  vi.stubGlobal('fetch', requisitar);
+  try {
+    const luna = criarProvedores({
+      raizMidia: '.', openaiKey: 'chave-sintetica', whisperUsdMinuto: 0.006,
+      modeloOpenai: 'gpt-6-luna', classificador: configurarClassificador({ IA_PROVEDOR: 'openai' })
+    });
+    const config = TenantConfigSchema.parse(seed.config);
+    const classificacao = await luna.classificar(config, 'Ideia de teste', false);
+    const geracao = await luna.gerarOpcoes?.(config, {
+      texto: 'Ideia de teste', resumo: '', pilar: null, publico: null, serie: null
+    });
+    expect(requisitar).toHaveBeenCalledTimes(2);
+    expect(classificacao.consumo).toMatchObject({ modelo: 'gpt-6-luna', job: 'classificar_ideia' });
+    expect(geracao?.consumo).toMatchObject({ modelo: 'gpt-6-luna', job: 'gerar_propostas' });
+    expect(classificacao.consumo.custo_usd).toBeCloseTo(0.0000114, 10);
+    expect(geracao?.consumo.custo_usd).toBeCloseTo(0.0000114, 10);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('usa o modelo Anthropic configurado quando a geração usa Claude', async () => {
+  const env = {
+    IA_PROVEDOR: 'openai', IA_PROVEDOR_GERACAO: 'anthropic', ANTHROPIC_API_KEY: 'teste-claude',
+    ANTHROPIC_MODEL: 'claude-haiku-5-5', CLAUDE_MODEL_LEVE: 'modelo-legado'
+  };
+  const classificador = configurarClassificador(env);
+  const geradorClaude = configurarGerador(env, classificador);
+  expect(geradorClaude?.modelo).toBe('claude-haiku-5-5');
+  const requisitar = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+    expect(String(url)).toBe('https://api.anthropic.com/v1/messages');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer teste-claude');
+    expect(JSON.parse(String(init?.body))).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 2300 });
+    return Response.json({
+      content: [{ type: 'text', text: '{"opcoes":[]}' }], usage: { input_tokens: 100, output_tokens: 10 }
+    });
+  });
+  vi.stubGlobal('fetch', requisitar);
+  try {
+    const provedores = criarProvedores({
+      raizMidia: '.', openaiKey: 'teste-gpt', whisperUsdMinuto: 0.006, classificador, geradorClaude
+    });
+    const resposta = await provedores.gerarOpcoes?.(TenantConfigSchema.parse(seed.config), {
+      texto: 'Ideia de teste', resumo: '', pilar: null, publico: null, serie: null
+    });
+    expect(resposta?.consumo).toMatchObject({ provedor: 'anthropic', modelo: 'claude-haiku-5-5', job: 'gerar_propostas' });
+    expect(requisitar).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('valida a seleção e exige as credenciais e tarifas específicas de Claude apenas nesse modo', () => {
   expect(configurarClassificador({ IA_PROVEDOR: 'openai', CLAUDE_USD_ENTRADA: 'inválida' }).provedor).toBe('openai');
-  expect(configurarClassificador({ ANTHROPIC_API_KEY: 'teste' }).provedor).toBe('anthropic');
+  expect(configurarClassificador({ ANTHROPIC_API_KEY: 'teste' })).toMatchObject({
+    provedor: 'anthropic', modelo: 'claude-haiku-5-5'
+  });
+  expect(configurarClassificador({ ANTHROPIC_API_KEY: 'teste', ANTHROPIC_MODEL: '', CLAUDE_MODEL_LEVE: 'claude-haiku-5-5' }))
+    .toMatchObject({ modelo: 'claude-haiku-5-5' });
+  expect(configurarGerador({}, configurarClassificador({ IA_PROVEDOR: 'openai' }))).toBeUndefined();
   expect(() => configurarClassificador({ IA_PROVEDOR: 'anthropic' })).toThrow(/ANTHROPIC_API_KEY/);
   expect(() => configurarClassificador({ IA_PROVEDOR: 'outro' })).toThrow(/IA_PROVEDOR/);
   expect(() => configurarClassificador({ ANTHROPIC_API_KEY: 'teste', CLAUDE_MODEL_LEVE: 'outro' })).toThrow(/tarifas/);

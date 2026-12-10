@@ -52,7 +52,7 @@ as ideias do cliente. O papel colaborador acessa as próprias ideias.
 Com a migração `0005` aplicada e o orquestrador rodando, um chat vinculado como
 aprovador pode usar `/gerar ID` para solicitar duas opções de post de uma ideia
 que já aparece como `classificada` em `/ideias`. Cada opção tem gancho, texto e
-legenda. A geração usa a API da OpenAI e a voz e o catálogo do cliente.
+legenda. A geração usa a voz e o catálogo do cliente e o provedor definido em `IA_PROVEDOR_GERACAO` (OpenAI por padrão).
 
 O bot envia as opções aos chats aprovadores. Use um dos comandos
 `/aprovar ID-TENTATIVA A` ou `/aprovar ID-TENTATIVA B` que aparecem na mensagem.
@@ -87,14 +87,28 @@ Escolha o classificador de ideias no `.env` e reinicie o orquestrador após troc
 
 | Configuração | Classificador | Chave usada para classificar |
 |---|---|---|
-| `IA_PROVEDOR=openai` | GPT-5.4 mini | `OPENAI_API_KEY` |
-| `IA_PROVEDOR=anthropic` | Claude Haiku 5.5 por padrão | `ANTHROPIC_API_KEY` |
+| `IA_PROVEDOR=openai` | Modelo de `OPENAI_MODEL` | `OPENAI_API_KEY` |
+| `IA_PROVEDOR=anthropic` | Modelo de `ANTHROPIC_MODEL` | `ANTHROPIC_API_KEY` |
+
+Defina `OPENAI_MODEL=gpt-6-luna` no `.env` para usar o Luna no texto.
+O padrão é `gpt-5.4-mini`. O modelo escolhido vale para cada tarefa configurada
+para OpenAI. Para usar Claude nas duas tarefas, configure:
+
+```dotenv
+IA_PROVEDOR=anthropic
+IA_PROVEDOR_GERACAO=anthropic
+ANTHROPIC_MODEL=claude-haiku-5-5
+```
+
+`ANTHROPIC_MODEL` tem prioridade sobre `CLAUDE_MODEL_LEVE`. Se nenhum estiver
+preenchido, o modelo Claude padrão é `claude-haiku-5-5`. Reinicie o orquestrador
+após mudar a configuração. A transcrição de áudio continua usando Whisper.
 
 Instalações anteriores que omitem `IA_PROVEDOR` continuam usando Claude.
 Nos dois modos, o worker usa a chave da OpenAI para transcrever áudio.
-O GPT usa a [tarifa padrão do modelo](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
-O Haiku 5.5 usa a estimativa de custo padrão do projeto. Ao mudar
-`CLAUDE_MODEL_LEVE`, configure as quatro tarifas `CLAUDE_USD_*` em USD por milhão.
+O GPT usa a [tarifa padrão do modelo selecionado](https://developers.openai.com/api/docs/pricing).
+O Haiku 5.5 usa a estimativa de custo padrão do projeto. Ao escolher outro modelo
+em `ANTHROPIC_MODEL`, configure as quatro tarifas `CLAUDE_USD_*` em USD por milhão.
 
 ```bash
 docker compose up -d --wait mysql redis
