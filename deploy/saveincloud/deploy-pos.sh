@@ -1,0 +1,29 @@
+#!/bin/bash
+# setes-marketing na SaveInCloud: o que roda depois de cada deploy por Git.
+# Mora no nó Node.js em /home/jelastic/deploy-pos.sh. Não contém segredo.
+# No portal, o hook Post do ROOT é uma linha só:  bash /home/jelastic/deploy-pos.sh
+# Ver deploy-github-saveincloud.md, §5.
+set -euo pipefail
+
+if [ "$(id -u)" -eq 0 ]; then
+  exec runuser -l nodejs -c "bash /home/jelastic/deploy-pos.sh"
+fi
+if [ "$(id -un)" != "nodejs" ]; then
+  echo "[deploy-pos] rodando como $(id -un); precisa ser nodejs" >&2
+  exit 1
+fi
+
+export PATH=/home/jelastic/.local/bin:$PATH CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+cd /home/jelastic/ROOT
+echo "[deploy-pos] $(date -u +%FT%TZ) commit $(git log -1 --format=%h 2>/dev/null || echo '?')"
+
+ln -sfn /home/jelastic/.env.saveincloud .env
+ln -sfn /home/jelastic/ecosystem.config.cjs ecosystem.config.cjs
+[ -x /home/jelastic/.local/bin/pnpm ] || corepack enable --install-directory /home/jelastic/.local/bin pnpm
+
+pnpm install --frozen-lockfile
+pnpm build
+pnpm migrate up
+pm2 startOrReload ecosystem.config.cjs --update-env
+
+echo "[deploy-pos] $(date -u +%FT%TZ) ok"
