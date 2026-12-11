@@ -77,9 +77,12 @@ do PC do Valdo (onde o Claude Desktop monta a semana). O pedido de quinta não e
 Depois da F6 vêm a etapa 2 (artes por template e aprovação no celular) e a etapa 3 (publicação no Instagram), como estão no
 planejamento do Valdo (assuntos ARTE e PUBLI). A identidade visual aprovada está em [`identidade-instagram/`](identidade-instagram/).
 
-**Para não haver trabalho dobrado**: em 2026-12-11 há uma sessão do Valdo aberta para a etapa das artes (roteiro em slides, render
-em PNG a partir dos moldes da identidade, álbum no Telegram com os botões Aprovar, Ajustar e Descartar). Ela encosta no fluxo de
-propostas e aprovação do commit `3f110d0`. Quem codifica o quê é decisão do Valdo: combine com ele antes de escrever nessa área.
+**Etapa das artes: quem codifica é o Rodrigo** (decisão do Valdo em 2026-12-11, `SETES-MARKETING#7`). A sessão do Valdo que
+preparou a etapa parou no desenho e não escreveu código. O desenho está em [desenho-artes-aprovacao-telegram.md](desenho-artes-aprovacao-telegram.md):
+o que o Valdo decidiu (uma arte por ideia, carrossel de 2 slides, ajuste por modificação pedida), o roteiro e os limites de cada
+campo, o render em PNG pelo Chromium sem tela, o álbum no Telegram com os botões Aprovar, Ajustar e Descartar, onde isso encaixa no
+fluxo de propostas do commit `3f110d0` e o que está aberto. O teste do Chromium para o nó está em [`deploy/saveincloud/teste-chromium-no.sh`](../deploy/saveincloud/teste-chromium-no.sh);
+**ainda não foi rodado no nó** (ambiente parado), e rodar é decisão do Valdo.
 
 ## 4. O que só o Valdo faz
 
@@ -101,8 +104,9 @@ trocado à mão). O `deploy-pos.sh` e o `telegram-webhook.py` são iguais, byte 
 | [`ecosystem.config.cjs`](../deploy/saveincloud/ecosystem.config.cjs) | `/home/jelastic/ecosystem.config.cjs` (atalho no ROOT) | os três processos do PM2 |
 | [`deploy-pos.sh`](../deploy/saveincloud/deploy-pos.sh) | `/home/jelastic/deploy-pos.sh` | o que roda depois de cada Update from Git |
 | [`telegram-webhook.py`](../deploy/saveincloud/telegram-webhook.py) | `/home/jelastic/telegram-webhook.py` | confere ou troca o webhook do bot sem mostrar o token |
+| [`teste-chromium-no.sh`](../deploy/saveincloud/teste-chromium-no.sh) | não está no nó | teste do Chromium sem tela para a etapa das artes; ainda não rodado |
 
-Nenhum dos três contém segredo: os valores vêm do `.env` do servidor. Há um quarto script no nó, `preencher-senhas.sh`, que pediu
+Nenhum deles contém segredo: os valores vêm do `.env` do servidor. Há mais um script no nó, `preencher-senhas.sh`, que pediu
 as senhas ao Valdo e criou o banco; já foi usado e não foi copiado para cá.
 
 Fazer o repositório ser a fonte desses arquivos (e trocar o script Python pelo `set-webhook`) é entrega da F6. **Cuidado**: não
