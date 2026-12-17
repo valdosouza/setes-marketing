@@ -1,0 +1,20 @@
+CREATE TABLE tb_idea_carousel (
+  tb_tenant_id INT NOT NULL,
+  idea_id INT NOT NULL,
+  version INT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  source_hash CHAR(64) NULL,
+  script_json JSON NULL,
+  images_json JSON NULL,
+  delivery_json JSON NULL,
+  adjustment TEXT NULL,
+  decided_by INT NULL,
+  decided_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted CHAR(1) NOT NULL DEFAULT 'N',
+  PRIMARY KEY (tb_tenant_id, idea_id, version),
+  KEY ix_carousel_pending (tb_tenant_id, status, deleted),
+  CONSTRAINT fk_carousel_tenant FOREIGN KEY (tb_tenant_id) REFERENCES tb_tenant (id),
+  CONSTRAINT fk_carousel_idea FOREIGN KEY (tb_tenant_id, idea_id) REFERENCES tb_idea (tb_tenant_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

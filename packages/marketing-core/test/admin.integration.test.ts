@@ -21,6 +21,7 @@ import { criarServidor } from '../../../apps/captura/src/http.js';
 import { armazenamentoLocal } from '../../../apps/captura/src/midia.js';
 import { Telegram } from '../../../apps/captura/src/telegram.js';
 import updates from '../../../apps/captura/test/fixtures/updates.json';
+import { verificarCarrossel } from '../../../apps/orquestrador/test/verificar-carrossel.js';
 import { verificarFluxo } from '../../../apps/orquestrador/test/verificar-fluxo.js';
 import { verificarInspector, verificarMcp } from '../../../mcps/ideias/test/verificar-mcp.js';
 
@@ -39,10 +40,10 @@ beforeAll(async () => {
     'SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()'
   );
   expect(existing).toHaveLength(0);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(5);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(6);
   expect(await migrateUp(pool, dbPath('migrations'))).toBe(0);
-  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(5);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(5);
+  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(6);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(6);
 }, 30_000);
 
 afterAll(async () => { await pool?.end(); });
@@ -437,6 +438,13 @@ it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
   'processa áudio, classificação, avisos e resumo com BullMQ e MySQL', async () => {
     const seed = await loadTenantSeed(dbPath('seeds/tenant-setes.json'));
     await verificarFluxo(pool, seed, process.env.MARKETING_TEST_REDIS_URL ?? '');
+  }, 30_000
+);
+
+it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
+  'entrega álbum sem repetir e registra ajuste, descarte e aprovação na versão certa', async () => {
+    const seed = await loadTenantSeed(dbPath('seeds/tenant-setes.json'));
+    await verificarCarrossel(pool, seed, process.env.MARKETING_TEST_REDIS_URL ?? '');
   }, 30_000
 );
 

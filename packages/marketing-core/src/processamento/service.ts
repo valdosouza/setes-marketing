@@ -7,6 +7,7 @@ import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import { inicioSemanaIso } from '../editorial/calendario.js';
 import { classificacao, lerIdeia, salvarClassificacao } from '../editorial/ideias.js';
 import { listarPostsDaSemana } from '../editorial/posts.js';
+import { enfileirarCarrossel } from '../editorial/carrossel.js';
 import { enfileirarPropostas } from '../editorial/propostas.js';
 import { conferirLimiteIdeias, gravarDecisao, gravarUso, type Consumo } from '../editorial/uso.js';
 import { TenantContext } from '../tenant/context.js';
@@ -113,7 +114,7 @@ export class ProcessamentoService {
 
   registrarClassificacao(
     context: TenantContext, tarefa: TarefaIdeia, resposta: unknown, consumo: Consumo, config: TenantConfig,
-    gerarPropostas = false
+    gerarPropostas = false, comArte = false
   ): Promise<'classificada' | 'inválida' | 'encerrada'> {
     return inTenantTransaction(this.pool, context, async (db) => {
       await gravarUso(db, consumo);
@@ -141,7 +142,8 @@ export class ProcessamentoService {
       await gravarDecisao(db, { job: consumo.job, entidade: 'ideia', entidade_id: tarefa.id,
         dados: decisao, modelo: consumo.modelo });
       if (gerarPropostas && ideia.origin === 'telegram' && ideia.type !== 'imagem') {
-        await enfileirarPropostas(db, tarefa.id);
+        if (comArte) await enfileirarCarrossel(db, tarefa.id, atual.config);
+        else await enfileirarPropostas(db, tarefa.id);
       }
       return 'classificada';
     }, false);

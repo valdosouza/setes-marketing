@@ -68,14 +68,20 @@ export type MensagemRecebida = {
   texto?: string | undefined;
   legenda?: string | undefined;
   anexo?: Anexo | undefined;
+  respostaAoBot?: string | undefined;
 };
 
 export type ArquivoCanal = { bytes: Uint8Array; extensao: string };
+
+export type CliqueCanal = { chat: string; mensagemId: string; mensagemTexto?: string | undefined; id: string; dados: string };
 
 export interface CanalMensagem {
   readonly nome: string;
   enviar(chat: string, texto: string): Promise<void>;
   baixar(anexo: Anexo): Promise<ArquivoCanal>;
+  responderClique?(id: string, texto: string): Promise<void>;
+  atualizarDecisao?(chat: string, mensagemId: string, texto: string, anterior?: string): Promise<void>;
+  pedirResposta?(chat: string, texto: string): Promise<void>;
 }
 
 export class RecusaCaptura extends Error {}

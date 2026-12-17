@@ -37,11 +37,15 @@ export { PostService, type Post, type PostCompleto, type CriarPost, type EditarP
 export { SemanaService } from './editorial/semana.js';
 export { UsoService, DecisaoLogService, type Consumo, type DecisaoIA } from './editorial/uso.js';
 export {
-  VinculoCanalService, RecusaCaptura, type CanalMensagem, type ArquivoCanal, type MensagemRecebida
+  VinculoCanalService, RecusaCaptura, type CanalMensagem, type ArquivoCanal, type MensagemRecebida, type CliqueCanal
 } from './captura/canal.js';
 export { CapturaService, type ArmazenarMidia } from './captura/service.js';
 export { ProcessamentoService, type Tarefa, type TarefaIdeia, type TarefaSemana } from './processamento/service.js';
 export { PropostaService, formatarPropostas, type TarefaProposta } from './editorial/propostas.js';
+export {
+  CarrosselService, textoCarrosselSchema, type RoteiroCarrossel, type PedidoCarrossel,
+  type ImagensCarrossel, type TarefaCarrossel, type AcaoCarrossel
+} from './editorial/carrossel.js';
 export { LimiteIdeiasAtingido } from './editorial/uso.js';
 export { idEditorial, CriarIdeiaSchema, FiltrarIdeiasSchema, EditarIdeiaSchema } from './editorial/ideias.js';
 export { CriarPostSchema, EditarPostSchema } from './editorial/posts.js';

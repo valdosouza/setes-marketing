@@ -3,11 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { "./telegram": "./dist/telegram.js" },
-  "scripts": { "build": "tsc -p tsconfig.json" },
+  "exports": {
+    "./telegram": "./dist/telegram.js",
+    "./arte": "./dist/arte.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
   "dependencies": {
+    "@fontsource/roboto": "5.3.1",
+    "@fontsource/roboto-condensed": "5.3.1",
     "@setes/marketing-core": "workspace:*",
     "dotenv": "16.5.0",
+    "playwright-core": "1.65.2",
     "zod": "3.25.76"
   }
 }

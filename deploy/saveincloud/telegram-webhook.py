@@ -47,7 +47,7 @@ def chamar(metodo, dados=None):
 
 args = sys.argv[1:]
 if args[:1] == ['trocar']:
-    dados = {'url': URL, 'secret_token': segredo, 'allowed_updates': json.dumps(['message'])}
+    dados = {'url': URL, 'secret_token': segredo, 'allowed_updates': json.dumps(['message', 'callback_query'])}
     if 'descartar' in args:
         dados['drop_pending_updates'] = 'true'
     r = chamar('setWebhook', dados)

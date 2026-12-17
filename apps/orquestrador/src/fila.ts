@@ -1,12 +1,15 @@
 import { DelayedError, Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
 import { z } from 'zod';
-import type { MarketingPool, CanalMensagem, Tarefa, TarefaProposta } from '@setes/marketing-core';
-import { formatarPropostas, ProcessamentoService, PropostaService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
+import type { MarketingPool, CanalMensagem, Tarefa, TarefaProposta, TarefaCarrossel } from '@setes/marketing-core';
+import { CarrosselService, formatarPropostas, ProcessamentoService, PropostaService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
+import type { criarRenderArte } from '@setes/captura/arte';
+import type { Telegram } from '@setes/captura/telegram';
 import type { Provedores } from './provedores.js';
 
 const id = z.number().int().positive().max(2_147_483_647);
-type TarefaFila = Tarefa | TarefaProposta;
+type TarefaFila = Tarefa | TarefaProposta | TarefaCarrossel;
 const tarefaSchema = z.union([
+  z.object({ tipo: z.literal('gerar_carrossel'), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.literal('gerar_propostas'), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.enum(['transcrever', 'classificar_ideia']), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.literal('enviar_resumo_semana'), tenant_id: id, semana: z.string().regex(/^\d{4}-W\d{2}$/), revisao: id,
@@ -82,11 +85,14 @@ function blocosResumo(semana: string, posts: { dia: string; serie: string; tema:
 export function criarFila(opcoes: {
   pool: MarketingPool; redis: string; prefixo: string; provedores: Provedores; canal: Pick<CanalMensagem, 'enviar'>;
   gerarAutomaticamente?: boolean;
+  somenteArteDaIdeia?: number;
+  arte?: { render: ReturnType<typeof criarRenderArte>; telegram: Pick<Telegram, 'enviarAlbum' | 'enviarDecisoes'> };
   atrasoMs?: number;
   erro?: (mensagem: string) => void;
 }) {
   const service = new ProcessamentoService(opcoes.pool);
   const propostas = new PropostaService(opcoes.pool);
+  const carrosseis = new CarrosselService(opcoes.pool);
   const atraso = opcoes.atrasoMs ?? 2000;
   const defaults = {
     attempts: 3, backoff: { type: 'exponential', delay: atraso },
@@ -135,7 +141,47 @@ export function criarFila(opcoes: {
     await propostas.finalizar(context, tarefa, false);
   }
 
+  async function processarCarrossel(tarefa: TarefaCarrossel, context: TenantContext) {
+    const arte = opcoes.arte;
+    if (!arte) throw new UnrecoverableError('Arte indisponível');
+    let item = await carrosseis.preparar(context, tarefa);
+    if (!item) return;
+    if (item.etapa === 'gerar') {
+      if (!opcoes.provedores.gerarCarrossel) throw new UnrecoverableError('Geração de arte indisponível');
+      let gravado = false;
+      for (const corrigir of [false, true]) {
+        const resposta = await opcoes.provedores.gerarCarrossel(item.pedido, corrigir);
+        if (await carrosseis.registrarRoteiro(context, tarefa, item.base, resposta.dados, resposta.consumo)) {
+          gravado = true;
+          break;
+        }
+      }
+      if (!gravado) throw new UnrecoverableError('Roteiro fora do formato');
+      item = await carrosseis.preparar(context, tarefa);
+    }
+    if (item?.etapa === 'renderizar') {
+      const imagens = await arte.render.criar(context, tarefa.id, tarefa.revisao, item.roteiro);
+      if (!(await carrosseis.registrarImagens(context, tarefa, imagens))) return;
+      item = await carrosseis.preparar(context, tarefa);
+    }
+    if (!item) return;
+    if (item.etapa !== 'entregar' || !item.destinos.length) throw new UnrecoverableError('Arte sem ideia válida ou sem aprovador');
+    const imagens = await arte.render.carregar(context, item.imagens);
+    for (const destino of item.destinos) {
+      if (destino.progresso === 2) continue;
+      if (destino.progresso === 0) {
+        await arte.telegram.enviarAlbum(destino.chat, imagens);
+        if (!(await carrosseis.confirmarEnvio(context, tarefa, destino.id, 1))) return;
+      }
+      const titulo = 'Arte da ideia #' + tarefa.id + ' · versão ' + tarefa.revisao;
+      await arte.telegram.enviarDecisoes(destino.chat, titulo + '\n\n' + item.roteiro.legenda, tarefa.id, tarefa.revisao);
+      if (!(await carrosseis.confirmarEnvio(context, tarefa, destino.id, 2))) return;
+    }
+    await carrosseis.finalizar(context, tarefa, false);
+  }
+
   async function processar(tarefa: TarefaFila, context: TenantContext) {
+    if (tarefa.tipo === 'gerar_carrossel') return processarCarrossel(tarefa, context);
     if (tarefa.tipo === 'gerar_propostas') return processarPropostas(tarefa, context);
     if (tarefa.tipo === 'enviar_resumo_semana') {
       const resumo = await service.resumo(context, tarefa);
@@ -182,7 +228,7 @@ export function criarFila(opcoes: {
       if (!texto && !imagem) throw new UnrecoverableError('Ideia sem conteúdo para classificar');
       const resposta = await opcoes.provedores.classificar(ideia.config, texto, ideia.falhas > 0, imagem);
       const resultado = await service.registrarClassificacao(
-        context, tarefa, resposta.dados, resposta.consumo, ideia.config, opcoes.gerarAutomaticamente
+        context, tarefa, resposta.dados, resposta.consumo, ideia.config, opcoes.gerarAutomaticamente, Boolean(opcoes.arte)
       );
       if (resultado !== 'inválida') return;
     }
@@ -192,6 +238,12 @@ export function criarFila(opcoes: {
     const parse = jobSchema.safeParse(job.data);
     if (!parse.success) throw new UnrecoverableError('Tarefa inválida');
     const dados = parse.data;
+    if (opcoes.somenteArteDaIdeia !== undefined) {
+      const tarefa = dados.tipo === 'notificar_falha' ? dados.tarefa : dados;
+      if (tarefa.tipo !== 'gerar_carrossel' || tarefa.id !== opcoes.somenteArteDaIdeia) {
+        throw new UnrecoverableError('Tarefa fora do ensaio local');
+      }
+    }
     const context = TenantContext.create(dados.tenant_id);
     if (dados.tipo === 'notificar_falha' && dados.tarefa.tenant_id !== dados.tenant_id) {
       throw new UnrecoverableError('Cliente divergente na tarefa de aviso');
@@ -214,7 +266,8 @@ export function criarFila(opcoes: {
           await queue.add('notificar_falha', { tipo: 'notificar_falha', tenant_id: dados.tenant_id, tarefa: dados }, {
             jobId: 'aviso-' + jobId(dados), removeOnComplete: { age: 86_400 }
           });
-          if (dados.tipo === 'gerar_propostas') await propostas.finalizar(context, dados, true);
+          if (dados.tipo === 'gerar_carrossel') await carrosseis.finalizar(context, dados, true);
+          else if (dados.tipo === 'gerar_propostas') await propostas.finalizar(context, dados, true);
           else await service.finalizar(context, dados, true);
         }
         const mensagem = 'Falha no processamento ' + dados.tipo;
@@ -237,8 +290,12 @@ export function criarFila(opcoes: {
     queue, worker,
     async agendarPendentes() {
       for (const context of await service.clientesAtivos()) {
-        const tarefas: TarefaFila[] = await service.pendentes(context);
-        if (opcoes.provedores.gerarOpcoes) tarefas.push(...await propostas.pendentes(context));
+        const tarefas: TarefaFila[] = [];
+        if (opcoes.somenteArteDaIdeia === undefined) {
+          tarefas.push(...await service.pendentes(context));
+          if (opcoes.provedores.gerarOpcoes) tarefas.push(...await propostas.pendentes(context));
+        }
+        if (opcoes.arte) tarefas.push(...await carrosseis.pendentes(context, opcoes.somenteArteDaIdeia));
         if (tarefas.length) {
           await queue.addBulk(tarefas.map((tarefa) => ({
             name: tarefa.tipo, data: tarefa, opts: { jobId: jobId(tarefa) }

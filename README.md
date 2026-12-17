@@ -47,7 +47,32 @@ Use `/ideias` para ler as últimas cinco ideias, `/urgente TEXTO` para registrar
 uma ideia urgente e `/descartar ID` para descartá-la. O papel aprovador acessa
 as ideias do cliente. O papel colaborador acessa as próprias ideias.
 
+## Carrossel no Telegram
+
+Com a migração `0006` aplicada, defina `PROPOSTAS_COM_ARTE=true` no `.env` da
+captura e do orquestrador. Para o teste no Windows, `ARTE_CHROMIUM_PATH` pode apontar
+para o Chrome instalado. Sem esse parâmetro, prepare o navegador com
+`pnpm --filter @setes/captura exec playwright-core install chromium`.
+Registre o webhook com `allowed_updates` contendo `message` e `callback_query`.
+
+- Para um ensaio restrito à ideia 1, inicie o orquestrador local com
+  `pnpm orquestrador --arte-ideia 1`. No chat privado do aprovador, use `/arte 1` para criar um álbum a partir
+  da opção de texto já aprovada da ideia 1. Essa conversão reaproveita o texto
+  e a legenda e roda sem chamar a IA.
+- Use `/gerar ID` em uma ideia classificada para gerar um roteiro novo. Se
+  `GERAR_PROPOSTAS_AUTOMATICAMENTE=true`, novos textos e áudios também geram
+  o carrossel após a classificação.
+- O bot envia capa e slide final, depois a legenda com **Aprovar**, **Ajustar**
+  e **Descartar**. Ao tocar em **Ajustar**, responda à pergunta do bot com a
+  alteração desejada. Também vale `/ajuste ID-VERSÃO TEXTO`.
+- Os PNGs originais de 1080 × 1350 ficam na mídia local do cliente. O layout
+  é o da Setes. Neste ensaio, mantém-se o limite de 900 caracteres na legenda
+  e a palavra-chave é definida pelo pilar conforme o desenho. Um pilar sem
+  série de carrossel fica pendente de configuração editorial.
+
 ## Duas propostas por ideia
+
+Este fluxo de texto continua disponível com `PROPOSTAS_COM_ARTE=false`.
 
 Com a migração `0005` aplicada e o orquestrador rodando, um chat vinculado como
 aprovador pode usar `/gerar ID` para solicitar duas opções de post de uma ideia

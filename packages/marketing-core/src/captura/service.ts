@@ -1,9 +1,10 @@
+import type { AcaoCarrossel, CarrosselService } from '../editorial/carrossel.js';
 import type { PropostaService } from '../editorial/propostas.js';
 import { IdeiaService } from '../editorial/ideias.js';
 import { LimiteIdeiasAtingido } from '../editorial/uso.js';
 import type { TenantContext } from '../tenant/context.js';
 import {
-  RecusaCaptura, VinculoCanalService, type CanalMensagem, type ArquivoCanal, type MensagemRecebida
+  RecusaCaptura, VinculoCanalService, type CanalMensagem, type CliqueCanal, type ArquivoCanal, type MensagemRecebida
 } from './canal.js';
 
 export type ArmazenarMidia = (context: TenantContext, chave: string, arquivo: ArquivoCanal) => Promise<string>;
@@ -16,12 +17,24 @@ function numeroPositivo(texto?: string): number | undefined {
   return numero <= 2_147_483_647 ? numero : undefined;
 }
 
+function lerReferencia(texto: string | undefined) {
+  const partes = texto?.split('-');
+  const id = numeroPositivo(partes?.[0]);
+  const revisao = numeroPositivo(partes?.[1]);
+  return id && revisao && partes?.length === 2 ? { id, revisao } : undefined;
+}
+
+const acoesCarrossel = new Map<string, AcaoCarrossel>([
+  ['aprovar', 'aprovar'], ['ajustar', 'ajustar'], ['descartar', 'descartar']
+]);
+
 export class CapturaService {
   constructor(
     private readonly vinculos: VinculoCanalService,
     private readonly ideias: IdeiaService,
     private readonly armazenar: ArmazenarMidia,
-    private readonly propostas?: PropostaService
+    private readonly propostas?: PropostaService,
+    private readonly carrosseis?: CarrosselService
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -31,6 +44,38 @@ export class CapturaService {
     } catch (error) {
       if (!(error instanceof RecusaCaptura) && !(error instanceof LimiteIdeiasAtingido)) throw error;
       await canal.enviar(mensagem.chat, error.message);
+    }
+  }
+
+  async receberClique(canal: CanalMensagem, clique: CliqueCanal): Promise<void> {
+    if (!canal.responderClique) return;
+    const [grupo, operacao, identificador, versao, ...extras] = clique.dados.split(':');
+    const acao = acoesCarrossel.get(operacao ?? '');
+    const id = numeroPositivo(identificador);
+    const revisao = numeroPositivo(versao);
+    if (!this.carrosseis || grupo !== 'arte' || !acao || !id || !revisao || extras.length) {
+      await canal.responderClique(clique.id, 'Ação indisponível.');
+      return;
+    }
+    const vinculo = await this.vinculos.resolver(canal.nome, clique.chat);
+    if (!vinculo) {
+      await canal.responderClique(clique.id, 'Vincule este chat para decidir.');
+      return;
+    }
+    const resultado = await this.carrosseis.decidir(vinculo, { id, revisao }, acao);
+    await canal.responderClique(clique.id, resultado.mensagem).catch(() => undefined);
+    if (resultado.retirar && canal.atualizarDecisao) {
+      await canal.atualizarDecisao(clique.chat, clique.mensagemId, resultado.mensagem, clique.mensagemTexto).catch(() => undefined);
+    }
+    if (resultado.pedirAjuste) {
+      const ref = id + '-' + revisao;
+      const pedido = 'Ajuste da arte ' + ref + '\nResponda a esta mensagem com a mudança desejada.';
+      try {
+        if (!canal.pedirResposta) throw new Error('Resposta forçada indisponível');
+        await canal.pedirResposta(clique.chat, pedido);
+      } catch {
+        await canal.enviar(clique.chat, 'Envie /ajuste ' + ref + ' seguido da alteração desejada.');
+      }
     }
   }
 
@@ -47,6 +92,26 @@ export class CapturaService {
         : 'Código inválido, expirado ou já utilizado.';
     }
     if (!vinculo) return instrucao;
+
+    if (this.carrosseis && canal.nome === 'telegram') {
+      if (comando === '/arte' || comando === '/gerar') {
+        const id = numeroPositivo(argumentos[0]);
+        if (!id || (comando === '/gerar' && argumentos.length !== 1)) return 'Use ' + comando + ' ID.';
+        const pergunta = argumentos.length > 1 ? argumentos.slice(1).join(' ') : undefined;
+        return this.carrosseis.solicitar(vinculo, id, comando === '/arte', pergunta);
+      }
+      if (comando === '/ajuste') {
+        const ref = lerReferencia(argumentos[0]);
+        if (!ref || argumentos.length < 2) return 'Use /ajuste ID-VERSÃO seguido do pedido.';
+        const pedido = texto.replace(/^\/ajuste\s+\S+\s+/u, '');
+        return this.carrosseis.ajustar(vinculo, ref, pedido);
+      }
+      if (!comando && mensagem.respostaAoBot) {
+        const match = mensagem.respostaAoBot.match(/^Ajuste da arte ([0-9]+-[0-9]+)\n/u);
+        const ref = lerReferencia(match?.[1]);
+        if (ref) return this.carrosseis.ajustar(vinculo, ref, texto);
+      }
+    }
 
     if (comando === '/ideias') {
       const recentes = await this.ideias.ultimasDoCanal(vinculo, canal.nome);
@@ -82,6 +147,7 @@ export class CapturaService {
       }
     }
     if (comando && comando !== '/urgente') {
+      if (this.carrosseis) return 'Comandos: /ideias, /gerar ID, /arte ID, /ajuste, /urgente e /descartar ID.';
       if (this.propostas && canal.nome === 'telegram') {
         return 'Comandos disponíveis: /ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';
       }

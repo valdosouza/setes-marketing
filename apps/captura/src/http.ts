@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { CanalMensagem, CapturaService } from '@setes/marketing-core';
-import { lerTelegram } from './telegram.js';
+import { lerCliqueTelegram, lerTelegram } from './telegram.js';
 
 const maxBody = 256 * 1024;
 class CorpoGrande extends Error {}
@@ -42,8 +42,12 @@ export function criarServidor(captura: CapturaService, canal: CanalMensagem, seg
         }
         return fechar(res, 400);
       }
-      const mensagem = lerTelegram(dados);
-      if (mensagem) await captura.receber(canal, mensagem);
+      const clique = lerCliqueTelegram(dados);
+      if (clique) await captura.receberClique(canal, clique);
+      else {
+        const mensagem = lerTelegram(dados);
+        if (mensagem) await captura.receber(canal, mensagem);
+      }
       fechar(res, 200);
     };
     void atender().catch(() => {
