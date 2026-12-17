@@ -5,23 +5,14 @@
 Backend de automação de conteúdo para Instagram, multi-cliente desde a primeira
 linha, começando pela Setes.
 
-## Estado
+## Documentação
 
-A Fase 1 reúne o monorepo, as migrações, o cadastro da Setes, a criptografia de
-credenciais e a administração por linha de comando.
+- [Instruções compartilhadas de Codex e Claude Code](AGENTS.md) e [handoff da última sessão](docs/handoff.md).
+- [Arquitetura](docs/architecture.md), [desenvolvimento local](docs/development.md) e [decisões técnicas](docs/decisions.md).
+- [Andamento, evidências e pendências](docs/progress.md) e [índice de requisitos e especificações](docs/specifications/README.md).
+- Guias de [montagem da semana](docs/montar-semana.md), [arte e aprovação](docs/desenho-artes-aprovacao-telegram.md) e [operação na SaveInCloud](docs/repasse-f6.md).
 
-A Fase 2 adiciona os serviços de ideias, rascunhos, calendário semanal,
-configuração editorial, consumo e auditoria. O calendário respeita o fuso e
-o rodízio de cada cliente. O limite mensal conta as ideias criadas no mês
-local, inclusive as descartadas. O limite semanal conta os posts da semana
-que seguem ativos.
-
-A Fase 3 adiciona a captura de ideias em chats privados do Telegram. A Fase 4
-processa os registros em estado `capturada` e avisa quando uma semana está pronta.
-A Fase 5 expõe as ferramentas de ideias, plano e rascunhos ao Claude e ao
-Codex pelo mesmo MCP. O ChatGPT no navegador pode usar um plugin privado
-conectado ao servidor.
-O roteiro de ativação e o pedido semanal estão em [Montar a semana](docs/montar-semana.md).
+As fases F1 a F5 têm implementação. O carrossel com revisão no Telegram passou por teste local. A publicação no Instagram segue manual.
 
 ## Captura pelo Telegram
 
@@ -105,8 +96,9 @@ o orquestrador. Use `/gerar ID` também para pedir uma nova tentativa após falh
 
 ## Processamento em fila
 
-Com a conexão ao MySQL configurada, aplique as migrações até a `0005` e use a
-mesma `MARKETING_MEDIA_ROOT` da captura. Configure `REDIS_URL`, `TELEGRAM_BOT_TOKEN`,
+Com a conexão ao MySQL configurada, aplique as migrações até a `0005` para o
+fluxo de texto ou até a `0006` com a arte habilitada. Use a mesma
+`MARKETING_MEDIA_ROOT` da captura. Configure `REDIS_URL`, `TELEGRAM_BOT_TOKEN`,
 `OPENAI_API_KEY` e a tarifa `WHISPER_USD_MINUTO` no ambiente ou em `.env`.
 Escolha o classificador de ideias no `.env` e reinicie o orquestrador após trocar.
 
@@ -162,59 +154,6 @@ O plano desta fase usa `whisper-1`. A OpenAI anunciou a desativação em
 26 de fevereiro de 2027. Consulte a
 [documentação de transcrição](https://developers.openai.com/api/docs/guides/speech-to-text?lang=curl).
 
-## Requisitos
+## Ambiente local
 
-- Node.js 24
-- pnpm 11.25.0
-- MySQL 8 para as partes que usam banco
-
-## MySQL local
-
-```bash
-pnpm db:up
-```
-
-O container expõe o MySQL em `127.0.0.1:3307`, com banco `marketing` e
-credenciais de desenvolvimento definidas no `docker-compose.yml`.
-
-```powershell
-$env:DB_HOST="127.0.0.1"
-$env:DB_PORT="3307"
-$env:DB_DATABASE="marketing"
-$env:DB_USER="marketing"
-$env:DB_PASSWORD="marketing_dev_only"
-pnpm migrate up
-pnpm seed
-```
-
-O seed cria a Setes como cliente nº 1. A repetição preserva a configuração e o
-status existentes. Para criar outro cliente, use um JSON com as propriedades
-`tenant` e `config`, seguindo a estrutura de `db/seeds/tenant-setes.json`.
-
-## Comandos
-
-```bash
-pnpm install --frozen-lockfile
-pnpm build
-pnpm test
-pnpm lint
-pnpm admin help
-pnpm admin tenant:list
-pnpm admin tenant:config --slug setes
-```
-
-Os testes de integração usam `MARKETING_TEST_DB_URL` e exigem um schema vazio
-chamado `marketing_test` ou `marketing_test_<sufixo>`. A suíte aplica e reverte
-migrações e cria dados fictícios nesse schema. Use `pnpm test:cov` com essa
-variável para verificar o mínimo de 80% de cobertura de linhas no core.
-
-O comando `tenant:purge` exige que o operador digite o slug. Ele anonimiza
-os registros do cliente e remove a pasta desse cliente em
-`MARKETING_MEDIA_ROOT`. A reversão da migração 0002 exige que as tabelas
-estejam sem registros anonimizados.
-
-`MASTER_KEY` recebe uma chave de 32 bytes codificada em Base64 quando houver
-credenciais para cifrar. A ativação exibe códigos e tokens pelo CLI no momento
-da emissão.
-
-Não versionar `.env`, credenciais ou tokens.
+Consulte [Desenvolvimento](docs/development.md) para dependências, instalação, Docker, migrações, seed, comandos e testes. O [modelo de ambiente](.env.example) lista as variáveis da instalação. Mantenha o `.env` real e as credenciais fora do Git.
