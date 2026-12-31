@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { criarRenderArte } from '@setes/captura/arte';
 import { Telegram } from '@setes/captura/telegram';
-import { createMarketingPool, parseMarketingEnv } from '@setes/marketing-core';
+import {
+  conferirBanco, createMarketingPool, encerrarComFalha, MigracaoPendente, parseMarketingEnv
+} from '@setes/marketing-core';
 import { criarFila } from './fila.js';
 import { criarProvedores, modeloOpenaiSchema } from './provedores.js';
 import { configurarClassificador, configurarGerador } from './classificador-config.js';
@@ -35,8 +37,7 @@ async function main() {
   let fila: ReturnType<typeof criarFila> | undefined;
   try {
     const arte = config.PROPOSTAS_COM_ARTE === 'true';
-    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 7');
-    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração pendente');
+    await conferirBanco(pool, { aguardar: ideiaLocal === undefined });
     const provedores = criarProvedores({
       raizMidia: env.MARKETING_MEDIA_ROOT, openaiKey: config.OPENAI_API_KEY,
       whisperUsdMinuto: config.WHISPER_USD_MINUTO, modeloOpenai: config.OPENAI_MODEL, classificador, geradorClaude
@@ -83,8 +84,10 @@ async function main() {
 main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     console.error('Configuração inválida em ' + error.issues.map((issue) => issue.path.join('.')).join(', '));
+  } else if (error instanceof MigracaoPendente) {
+    console.error(error.message);
   } else {
-    console.error('Falha ao iniciar o orquestrador. Confira MySQL, migrações, Redis e tarifas configuradas.');
+    console.error('Falha ao iniciar o orquestrador. Confira MySQL, Redis e tarifas configuradas.');
   }
-  process.exitCode = 1;
+  encerrarComFalha();
 });

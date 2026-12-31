@@ -2,7 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { config as dotEnv } from 'dotenv';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { createMarketingPool, parseMarketingEnv, TenantAdminService } from '@setes/marketing-core';
+import {
+  conferirBanco, createMarketingPool, encerrarComFalha, MigracaoPendente, parseMarketingEnv, TenantAdminService
+} from '@setes/marketing-core';
 import { criarHttpMcp } from './http.js';
 import { criarMcp } from './server.js';
 
@@ -16,8 +18,8 @@ async function main() {
   const env = parseMarketingEnv(process.env);
   const pool = createMarketingPool(env);
   try {
-    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 4');
-    if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração 0004 pendente');
+    // No stdio o cliente espera a resposta na hora; só o serviço HTTP aguarda o banco.
+    await conferirBanco(pool, { aguardar: args[0] === '--http' });
     const admin = new TenantAdminService(pool);
     if (args[0] === '--http') {
       const porta = z.coerce.number().int().min(1).max(65_535).default(3002)
@@ -55,15 +57,15 @@ async function main() {
   }
 }
 
-const errosDeInicio = new Set(['Use --stdio ou --http', 'Migração 0004 pendente', 'MCP_TENANT_TOKEN inválido ou inativo']);
+const errosDeInicio = new Set(['Use --stdio ou --http', 'MCP_TENANT_TOKEN inválido ou inativo']);
 main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     const campos = error.issues.map((issue) => issue.path.join('.') || 'MCP_HTTP_PORT').join(', ');
     console.error('Configuração inválida em ' + campos);
-  } else if (error instanceof Error && errosDeInicio.has(error.message)) {
+  } else if (error instanceof MigracaoPendente || (error instanceof Error && errosDeInicio.has(error.message))) {
     console.error(error.message);
   } else {
     console.error('Falha ao iniciar o servidor de ideias. Confira a conexão com o MySQL e o transporte escolhido.');
   }
-  process.exitCode = 1;
+  encerrarComFalha();
 });

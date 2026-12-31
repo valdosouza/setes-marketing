@@ -26,6 +26,7 @@ import { verificarCarrossel } from '../../../apps/orquestrador/test/verificar-ca
 import { verificarArteNoPost } from '../../../apps/orquestrador/test/verificar-arte-no-post.js';
 import { verificarFluxo } from '../../../apps/orquestrador/test/verificar-fluxo.js';
 import { verificarInspector, verificarMcp } from '../../../mcps/ideias/test/verificar-mcp.js';
+import { verificarInicio } from '../../../apps/orquestrador/test/verificar-inicio.js';
 import { verificarMigracao0007 } from './verificar-migracao.js';
 
 const testDb = process.env.MARKETING_TEST_DB_URL;
@@ -472,6 +473,11 @@ it.skipIf(!testDb)('fixa fuso, isolamento e modo estrito em cada conexão', asyn
   }
 });
 
+it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
+  'espera o MySQL ao iniciar os três processos e segue quando ele volta',
+  async () => { await verificarInicio(testDb ?? '', process.env.MARKETING_TEST_REDIS_URL ?? ''); }, 40_000
+);
+
 it.skipIf(!testDb)('exercita MCP com ferramentas, recurso e isolamento por token', async () => {
   const seed = await loadTenantSeed(dbPath('seeds/tenant-setes.json'));
   await verificarMcp(pool, seed, testDb ?? '');
@@ -481,5 +487,5 @@ it.skipIf(!testDb || !process.env.MARKETING_TEST_MCP_INSPECTOR)(
   'exercita as onze ferramentas no MCP Inspector CLI pelos dois transportes', async () => {
     const seed = await loadTenantSeed(dbPath('seeds/tenant-setes.json'));
     await verificarInspector(pool, seed, testDb ?? '', process.env.MARKETING_TEST_MCP_INSPECTOR ?? '');
-  }, 55_000
+  }, 180_000
 );

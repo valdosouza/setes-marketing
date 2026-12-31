@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import {
-  CapturaService, CarrosselService, createMarketingPool, IdeiaService, parseMarketingEnv, PropostaService, VinculoCanalService
+  CapturaService, CarrosselService, conferirBanco, createMarketingPool, encerrarComFalha, IdeiaService, MigracaoPendente,
+  parseMarketingEnv, PropostaService, VinculoCanalService
 } from '@setes/marketing-core';
 import { criarServidor } from './http.js';
 import { armazenamentoLocal } from './midia.js';
@@ -19,8 +20,7 @@ async function main(): Promise<void> {
   const pool = createMarketingPool(env);
   try {
     const arte = config.PROPOSTAS_COM_ARTE === 'true';
-    const [mig] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 7');
-    if (!Array.isArray(mig) || mig.length !== 1) throw new Error('Migração pendente');
+    await conferirBanco(pool, { aguardar: true });
     const captura = new CapturaService(new VinculoCanalService(pool), new IdeiaService(pool),
       armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool), arte ? new CarrosselService(pool) : undefined);
     const server = criarServidor(captura, new Telegram(config.TELEGRAM_BOT_TOKEN), config.TELEGRAM_WEBHOOK_SECRET);
@@ -43,8 +43,10 @@ async function main(): Promise<void> {
 main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     console.error('Configuração inválida em: ' + error.issues.map((issue) => issue.path.join('.')).join(', '));
+  } else if (error instanceof MigracaoPendente) {
+    console.error(error.message);
   } else {
-    console.error('Falha ao iniciar a captura. Confira o MySQL, a migração 0005 e a porta do servidor.');
+    console.error('Falha ao iniciar a captura. Confira o MySQL e a porta do servidor.');
   }
-  process.exitCode = 1;
+  encerrarComFalha();
 });

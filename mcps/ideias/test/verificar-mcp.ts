@@ -115,7 +115,7 @@ export async function verificarInspector(pool: MarketingPool, seed: TenantSeed, 
     const chamada = tool ? ['--tool-name', tool, '--tool-args-json', JSON.stringify(args)] : [];
     const result = await executar(process.execPath,
       [inspector, '--cli', '--format', 'json', '--protocol-era', 'legacy', '--method', metodo, ...chamada, ...alvo],
-      { cwd: raiz, windowsHide: true, timeout: 5000 }
+      { cwd: raiz, windowsHide: true, timeout: 20_000 }
     ).catch((error: { code?: unknown }) => {
       throw new Error('Inspector falhou em ' + (tool ?? metodo) + ' (código ' + String(error.code) + ')');
     });
