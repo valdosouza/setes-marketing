@@ -6,8 +6,8 @@
 - **Entrega anterior.** Revisão do banco codificada na sessão de Valdo, a pedido dele. A [migração 0007](../db/migrations/0007_referencias_e_dominios.up.sql) renomeia as referências, cria as chaves estrangeiras e os `CHECK`, liga `tb_post` à versão aprovada da arte e leva a tabela de palavras para a configuração da Setes. Decisões `SETES-MARKETING#13` e `#14` em [decisões](decisions.md).
 - **Comportamento.** A arte pode ser aprovada com a ideia já na semana. O carrossel escrito à mão aceita de 2 a 7 slides. O ajuste pedido sobrevive a uma geração que falha. A legenda da arte vai até 1.500 caracteres. As datas do carrossel são gravadas em UTC, e o pool fixa fuso, isolamento e modo estrito.
 - **Contrato do MCP.** `posts_create_draft` e `posts_update` aceitam `arte_ideia_id`. `calendar_get_week` devolve `arte_aprovada` nas candidatas. Nada foi removido.
-- **Deploy.** A `0007` confere os dados antes do primeiro `ALTER` e recusa sem alterar as tabelas se achar algo inválido. Captura e worker exigem a `0007` ao iniciar. Voltar o código para antes dela exige `pnpm migrate down`. O servidor está em `791b1b2` desde 2026-12-31, com a `0007` aplicada no MySQL 8.4.13 e os três processos no ar. A correção do início ainda não está no nó.
-- **Verificações.** `pnpm build`, `pnpm lint` e 115 testes em MySQL 8.0.46, com cobertura do core de 94,33%. O teste do Inspector rodou à parte, com o limite por chamada elevado de 5 para 20 s: só abrir o Inspector levou até 5,1 s. A falha do servidor foi reproduzida num PM2 5.3 local: o processo falhava e continuava `online`. Com a correção, os três subiram sem reinício depois que banco e Redis voltaram. O `Start` do ambiente na SaveInCloud com esta versão não foi testado. No servidor, nenhuma ideia foi enviada ao bot depois da `0007`, e o Chromium não foi exercitado.
+- **Deploy.** A `0007` confere os dados antes do primeiro `ALTER` e recusa sem alterar as tabelas se achar algo inválido. Captura e worker exigem a `0007` ao iniciar. Voltar o código para antes dela exige `pnpm migrate down`. O servidor está em `0095aa9` desde 2026-12-31, com a `0007` aplicada no MySQL 8.4.13, a correção do início e os três processos no ar.
+- **Verificações.** `pnpm build`, `pnpm lint` e 115 testes em MySQL 8.0.46, com cobertura do core de 94,33%. O teste do Inspector rodou à parte, com o limite por chamada elevado de 5 para 20 s: só abrir o Inspector levou até 5,1 s. A falha do servidor foi reproduzida num PM2 5.3 local: o processo falhava e continuava `online`. Com a correção, os três subiram sem reinício depois que banco e Redis voltaram. Num `Stop` e `Start` real do ambiente, em 2026-12-31, o endereço saiu de "Application Down" para 404 em cerca de 11 s, sem reiniciar o nó. O registro do nó não foi lido depois desse `Start`: o worker e o MCP não foram conferidos, nem se houve espera pelo banco. No servidor, nenhuma ideia foi enviada ao bot depois da `0007`, e o Chromium não foi exercitado.
 
 ## Trabalho para o Rodrigo
 
@@ -21,6 +21,6 @@
 - Recuperar o Web SSH do nó, que recusa o login. O [ensaio de Chromium](../deploy/saveincloud/teste-chromium-no.sh) e a troca do registro do webhook dependem dele. O script do webhook que está no nó pode ser anterior ao do repositório e precisa incluir `callback_query` para os botões funcionarem.
 - Escolher o nome da série de carrossel do pilar `projeto`.
 
-**Próxima ação.** Publicar esta correção no nó, com autorização de Valdo. Depois, conferir o próximo `Start` do ambiente e seguir com o `/health` da F6.
+**Próxima ação.** Conferir no registro do nó os três processos depois do último `Start` e seguir com o `/health` da F6.
 
 Para retomar, confira o diff e leia somente a [especificação da tarefa](specifications/README.md).
