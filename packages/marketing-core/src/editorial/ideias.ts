@@ -50,18 +50,18 @@ export type Ideia = {
 type LinhaIdeia = RowDataPacket & {
   id: number; content: string | null; transcription: string | null;
   status: IdeiaStatus; pillar: string | null; audience: string | null; suggested_series: string | null;
-  summary: string | null; urgent: 'S' | 'N'; created_at: Date; merged_tb_idea_id: number | null;
+  summary: string | null; urgent: 'S' | 'N'; created_at: Date; tb_idea_merged_id: number | null;
 };
 
 function paraIdeia(linha: LinhaIdeia): Ideia {
   return {
     id: linha.id, texto: linha.content, transcricao: linha.transcription, status: linha.status,
     pilar: linha.pillar, publico: linha.audience, serie: linha.suggested_series,
-    resumo: linha.summary, urgente: linha.urgent === 'S', criadaEm: linha.created_at, mescladaEm: linha.merged_tb_idea_id
+    resumo: linha.summary, urgente: linha.urgent === 'S', criadaEm: linha.created_at, mescladaEm: linha.tb_idea_merged_id
   };
 }
 
-const campos = 'id, content, transcription, status, pillar, audience, suggested_series, summary, urgent, created_at, merged_tb_idea_id';
+const campos = 'id, content, transcription, status, pillar, audience, suggested_series, summary, urgent, created_at, tb_idea_merged_id';
 
 export async function lerIdeia(db: TenantScopedRepository, id: number): Promise<Ideia> {
   const [rows] = await db.execute<LinhaIdeia[]>(
@@ -74,8 +74,8 @@ export async function lerIdeia(db: TenantScopedRepository, id: number): Promise<
 
 const temVinculo = `EXISTS (
   SELECT 1 FROM tb_post_has_idea pi
-  JOIN tb_post p ON p.tb_tenant_id = pi.tb_tenant_id AND p.id = pi.post_id
-  WHERE pi.tb_tenant_id = tb_idea.tb_tenant_id AND pi.idea_id = tb_idea.id
+  JOIN tb_post p ON p.tb_tenant_id = pi.tb_tenant_id AND p.id = pi.tb_post_id
+  WHERE pi.tb_tenant_id = tb_idea.tb_tenant_id AND pi.tb_idea_id = tb_idea.id
     AND pi.deleted = 'N' AND p.deleted = 'N' AND p.status <> 'descartado'
 )`;
 
@@ -147,7 +147,7 @@ export async function mudarIdeia(
   db: TenantScopedRepository, ideia: Ideia, statusNovo: IdeiaStatus, consolidada: number | null = null
 ): Promise<void> {
   await db.execute(
-    `UPDATE tb_idea SET status = :status, merged_tb_idea_id = :consolidada, updated_at = UTC_TIMESTAMP()
+    `UPDATE tb_idea SET status = :status, tb_idea_merged_id = :consolidada, updated_at = UTC_TIMESTAMP()
       WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND deleted = 'N'`,
     { id: ideia.id, status: transicaoIdeia(ideia.status, statusNovo), consolidada }
   );
@@ -205,7 +205,7 @@ export class IdeiaService {
       }
       const id = await db.nextId('tb_idea');
       await db.execute(
-        `INSERT INTO tb_idea (tb_tenant_id, id, origin, author_link_id, type, content, media_path,
+        `INSERT INTO tb_idea (tb_tenant_id, id, origin, tb_channel_link_author_id, type, content, media_path,
           urgent, channel_message_id, created_at, updated_at)
           VALUES (:tb_tenant_id, :id, :canal, :autor, :tipo, :texto, :caminho, :urgente, :chave, :agora, :agora)`,
         { id, canal, autor: vinculo.id, tipo: dados.tipo, texto: dados.texto, caminho,
@@ -218,7 +218,7 @@ export class IdeiaService {
   ultimasDoCanal(vinculo: VínculoCanal, canal: string): Promise<Ideia[]> {
     return inTenantTransaction(this.pool, vinculo.context, async (db) => {
       const papel = await confirmarVinculo(db, vinculo.id, canal);
-      const filtro = papel === 'aprovador' ? '' : 'AND author_link_id = :autor';
+      const filtro = papel === 'aprovador' ? '' : 'AND tb_channel_link_author_id = :autor';
       const [rows] = await db.execute<LinhaIdeia[]>(
         `SELECT ${campos} FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id AND deleted = 'N' ${filtro}
           ORDER BY created_at DESC, id DESC LIMIT 5`, { autor: vinculo.id }
@@ -230,12 +230,12 @@ export class IdeiaService {
   descartarDoCanal(vinculo: VínculoCanal, canal: string, id: number): Promise<boolean> {
     return inTenantTransaction(this.pool, vinculo.context, async (db) => {
       const papel = await confirmarVinculo(db, vinculo.id, canal);
-      const [rows] = await db.execute<(LinhaIdeia & { author_link_id: number | null })[]>(
-        `SELECT ${campos}, author_link_id FROM tb_idea
+      const [rows] = await db.execute<(LinhaIdeia & { tb_channel_link_author_id: number | null })[]>(
+        `SELECT ${campos}, tb_channel_link_author_id FROM tb_idea
           WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND deleted = 'N'`, { id: idEditorial.parse(id) }
       );
       const row = rows[0];
-      if (!row || (papel !== 'aprovador' && row.author_link_id !== vinculo.id)) return false;
+      if (!row || (papel !== 'aprovador' && row.tb_channel_link_author_id !== vinculo.id)) return false;
       if (row.status === 'descartada') return true;
       if (row.status !== 'capturada' && row.status !== 'classificada') {
         throw new RecusaCaptura('Só é possível descartar ideias capturadas ou classificadas.');

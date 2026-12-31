@@ -3,24 +3,24 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import type { VínculoCanal } from '../captura/canal.js';
 import { lerConfigAtiva } from '../config/service.js';
-import type { TenantConfig } from '../config/tenant-config.js';
+import { palavraDirect, type TenantConfig } from '../config/tenant-config.js';
 import type { MarketingPool } from '../db/pool.js';
 import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { gravarDecisao, gravarUso, type Consumo } from './uso.js';
 
-const pilarSchema = z.enum(['ia', 'fiscal', 'produto', 'bastidores', 'projeto']);
 const textoSlide = z.string().trim().min(1).max(100)
   .refine(texto => texto.split(/\s+/u).length <= 8 && !/[\p{Extended_Pictographic}\r\n]/u.test(texto));
 const campos = {
-  gancho: textoSlide, destaque: textoSlide, pergunta: textoSlide, legenda: z.string().trim().min(1).max(900)
+  gancho: textoSlide, destaque: textoSlide, pergunta: textoSlide, legenda: z.string().trim().min(1).max(1500)
 };
 function conferirDestaque(roteiro: { gancho: string; destaque: string }) {
   return roteiro.gancho.includes(roteiro.destaque);
 }
 export const textoCarrosselSchema = z.object(campos).strict().refine(conferirDestaque);
 const roteiroSchema = z.object({
-  ...campos, pilar: pilarSchema, serie: z.string().min(1).max(70), palavra: z.string().regex(/^[A-Z]{2,20}$/)
+  ...campos, pilar: z.string().min(1).max(30), serie: z.string().min(1).max(70), serie_id: z.string().min(1).max(60).optional(),
+  palavra: palavraDirect
 }).strict().refine(conferirDestaque);
 
 const imagemSchema = z.object({
@@ -29,7 +29,6 @@ const imagemSchema = z.object({
 });
 const imagensSchema = z.tuple([imagemSchema, imagemSchema]);
 const progressoSchema = z.record(z.union([z.literal(1), z.literal(2)])).nullable();
-const palavras = { ia: 'PROMPT', fiscal: 'NOTA', produto: 'DEMO', bastidores: 'LEGADO', projeto: 'PROJETO' } as const;
 
 export type RoteiroCarrossel = z.infer<typeof roteiroSchema>;
 export type ImagensCarrossel = z.infer<typeof imagensSchema>;
@@ -42,7 +41,7 @@ export type PedidoCarrossel = {
 type Estado = 'pendente' | 'pronta' | 'enviada' | 'ajustando' | 'aprovada' | 'descartada' | 'substituida' | 'falhou';
 type Linha = RowDataPacket & {
   version: number; status: Estado; source_hash: string; script_json: unknown; images_json: unknown;
-  delivery_json: unknown; adjustment: string | null; decided_by: number | null;
+  delivery_json: unknown; adjustment: string | null; tb_channel_link_decider_id: number | null;
 };
 type Fonte = RowDataPacket & {
   content: string | null; transcription: string | null; summary: string | null; pillar: string | null;
@@ -53,7 +52,8 @@ type Referencia = Pick<TarefaCarrossel, 'id' | 'revisao'>;
 async function fonte(db: TenantScopedRepository, id: number): Promise<Fonte | undefined> {
   const [rows] = await db.execute<Fonte[]>(
     "SELECT content, transcription, summary, pillar, suggested_series FROM tb_idea " +
-    "WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND status = 'classificada' AND deleted = 'N'", { id }
+    // A ideia que já entrou na semana continua podendo receber e aprovar a arte.
+    "WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND status IN ('classificada','em_pauta') AND deleted = 'N'", { id }
   );
   return rows[0];
 }
@@ -61,25 +61,42 @@ function hashFonte(item: Fonte) {
   return createHash('sha256').update(JSON.stringify([item.content, item.transcription, item.summary, item.pillar, item.suggested_series])).digest('hex');
 }
 function editorial(config: TenantConfig, item: Fonte) {
-  const pilar = pilarSchema.safeParse(item.pillar);
-  if (!pilar.success) return undefined;
-  const series = config.series.filter(s => s.pilar_id === pilar.data && s.formato === 'carrossel');
+  const series = config.series.filter(s => s.pilar_id === item.pillar && s.formato === 'carrossel');
   const serie = series.find(s => s.id === item.suggested_series) ?? series[0];
-  const palavra = palavras[pilar.data];
-  if (!serie || !config.palavras_chave.some(p => p.palavra === palavra)) return undefined;
-  return { pilar: pilar.data, serie: serie.nome, palavra };
+  const palavra = config.arte?.palavras.find(p => p.serie === serie?.id)?.palavra;
+  if (!serie || !palavra || !config.palavras_chave.some(p => p.palavra === palavra)) return undefined;
+  return { pilar: serie.pilar_id, serie: serie.nome, serie_id: serie.id, palavra };
 }
 async function ultimo(db: TenantScopedRepository, id: number) {
   const [rows] = await db.execute<Linha[]>(
-    "SELECT * FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND deleted = 'N' ORDER BY version DESC LIMIT 1", { id }
+    "SELECT * FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND deleted = 'N' ORDER BY version DESC LIMIT 1", { id }
   );
   return rows[0];
 }
-async function clienteSetes(db: TenantScopedRepository) {
-  const [rows] = await db.execute<RowDataPacket[]>(
-    "SELECT id FROM tb_tenant WHERE id = :tb_tenant_id AND slug = 'setes' AND deleted = 'N'"
+
+// A versão aprovada não muda mais: nenhum fluxo reabre nem substitui uma arte com esse estado.
+export async function lerArteAprovada(db: TenantScopedRepository, id: number, config: TenantConfig) {
+  const atual = await ultimo(db, id);
+  if (atual?.status !== 'aprovada') throw new Error('A ideia não tem arte aprovada');
+  const roteiro = roteiroSchema.parse(atual.script_json);
+  // As artes anteriores à revisão de 2026-12-31 guardam só o nome da série.
+  const serie = roteiro.serie_id ??
+    config.series.find(s => s.nome === roteiro.serie && s.pilar_id === roteiro.pilar && s.formato === 'carrossel')?.id;
+  if (!serie) throw new Error('Série fora do plano editorial');
+  return { ideia_id: id, versao: atual.version, serie };
+}
+
+export function lerRoteiroDaArte(json: unknown) {
+  const { gancho, destaque, pergunta, legenda, palavra } = roteiroSchema.parse(json);
+  return { roteiro: { gancho, destaque, pergunta }, legenda, palavra_chave: palavra };
+}
+
+export async function ideiasComArteAprovada(db: TenantScopedRepository): Promise<Set<number>> {
+  const [rows] = await db.execute<(RowDataPacket & { tb_idea_id: number })[]>(
+    "SELECT c.tb_idea_id FROM tb_idea_carousel c JOIN tb_idea i ON i.tb_tenant_id = c.tb_tenant_id AND i.id = c.tb_idea_id " +
+    "WHERE c.tb_tenant_id = :tb_tenant_id AND c.status = 'aprovada' AND c.deleted = 'N' AND i.status = 'classificada'"
   );
-  return rows.length === 1;
+  return new Set(rows.map(row => row.tb_idea_id));
 }
 async function podeDecidir(db: TenantScopedRepository, vinculo: VínculoCanal) {
   const [rows] = await db.execute<RowDataPacket[]>(
@@ -88,16 +105,15 @@ async function podeDecidir(db: TenantScopedRepository, vinculo: VínculoCanal) {
   );
   return rows.length === 1;
 }
-const filtro = "tb_tenant_id = :tb_tenant_id AND idea_id = :id AND version = :revisao AND deleted = 'N'";
+const filtro = "tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND version = :revisao AND deleted = 'N'";
 function parametros(ref: Referencia) { return { id: ref.id, revisao: ref.revisao }; }
 
 export async function enfileirarCarrossel(db: TenantScopedRepository, id: number, config: TenantConfig) {
-  if (!(await clienteSetes(db))) return;
   const ideia = await fonte(db, id);
   if (!ideia || !editorial(config, ideia) || await ultimo(db, id)) return;
   await db.execute(
-    "INSERT INTO tb_idea_carousel (tb_tenant_id, idea_id, version, status, source_hash) " +
-    "VALUES (:tb_tenant_id, :id, 1, 'pendente', :hash)", { id, hash: hashFonte(ideia) }
+    "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, created_at, updated_at) " +
+    "VALUES (:tb_tenant_id, :id, 1, 'pendente', :hash, UTC_TIMESTAMP(), UTC_TIMESTAMP())", { id, hash: hashFonte(ideia) }
   );
 }
 
@@ -107,10 +123,10 @@ export class CarrosselService {
   solicitar(vinculo: VínculoCanal, id: number, daPropostaAprovada = false, perguntaDaArte?: string) {
     return inTenantTransaction(this.pool, vinculo.context, async db => {
       if (!(await podeDecidir(db, vinculo))) return 'Só um aprovador pode solicitar a arte.';
-      if (!(await clienteSetes(db))) return 'O modelo de arte está disponível para a Setes.';
       const ideia = await fonte(db, id);
       if (!ideia) return 'A ideia precisa estar classificada antes de gerar a arte.';
       const { config } = await lerConfigAtiva(db);
+      if (!config.arte) return 'O modelo de arte não está habilitado para este cliente.';
       const base = editorial(config, ideia);
       if (!base) return 'Ainda não há uma série de carrossel e palavra de direct para esta ideia.';
       const atual = await ultimo(db, id);
@@ -121,7 +137,7 @@ export class CarrosselService {
       if (daPropostaAprovada) {
         const [rows] = await db.execute<RowDataPacket[]>(
           "SELECT chosen_option, options_json FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id " +
-          "AND idea_id = :id AND status = 'aprovada' AND deleted = 'N'", { id }
+          "AND tb_idea_id = :id AND status = 'aprovada' AND deleted = 'N'", { id }
         );
         const itens = z.array(z.object({ gancho: textoSlide, legenda: campos.legenda })).safeParse(rows[0]?.options_json);
         const escolhido = itens.success && itens.data[rows[0]?.chosen_option === 'B' ? 1 : 0];
@@ -133,9 +149,12 @@ export class CarrosselService {
         roteiro = roteiroSchema.parse({ ...base, ...escolhido, destaque, pergunta: pergunta.data });
       }
       await db.execute(
-        "INSERT INTO tb_idea_carousel (tb_tenant_id, idea_id, version, status, source_hash, script_json) " +
-        "VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :roteiro)",
-        { id, versao: (atual?.version ?? 0) + 1, hash: hashFonte(ideia), roteiro: roteiro && JSON.stringify(roteiro) }
+        "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, script_json, adjustment, " +
+        "created_at, updated_at) VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :roteiro, :ajuste, " +
+        "UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+        // A nova tentativa depois de uma falha mantém o ajuste pedido pelo aprovador.
+        { id, versao: (atual?.version ?? 0) + 1, hash: hashFonte(ideia), roteiro: roteiro && JSON.stringify(roteiro),
+          ajuste: !roteiro && atual?.status === 'falhou' ? atual.adjustment : null }
       );
       return 'Solicitei o carrossel da ideia #' + id + '.';
     });
@@ -143,12 +162,12 @@ export class CarrosselService {
 
   async pendentes(context: TenantContext, ideiaId: number | null = null): Promise<TarefaCarrossel[]> {
     const db = new TenantScopedRepository(this.pool, context);
-    const [rows] = await db.execute<(RowDataPacket & { idea_id: number; version: number })[]>(
-      "SELECT idea_id, version FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id " +
-      "AND (:ideia IS NULL OR idea_id = :ideia) AND status IN ('pendente','pronta') AND deleted = 'N' ORDER BY idea_id LIMIT 50",
+    const [rows] = await db.execute<(RowDataPacket & { tb_idea_id: number; version: number })[]>(
+      "SELECT tb_idea_id, version FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id " +
+      "AND (:ideia IS NULL OR tb_idea_id = :ideia) AND status IN ('pendente','pronta') AND deleted = 'N' ORDER BY tb_idea_id LIMIT 50",
       { ideia: ideiaId }
     );
-    return rows.map(row => ({ tipo: 'gerar_carrossel', tenant_id: context.tenantId, id: row.idea_id, revisao: row.version }));
+    return rows.map(row => ({ tipo: 'gerar_carrossel', tenant_id: context.tenantId, id: row.tb_idea_id, revisao: row.version }));
   }
 
   preparar(context: TenantContext, ref: Referencia) {
@@ -172,7 +191,7 @@ export class CarrosselService {
       const base = editorial(config, ideia);
       if (!base) return { etapa: 'obsoleta' } as const;
       const [anteriores] = await db.execute<RowDataPacket[]>(
-        "SELECT script_json FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id " +
+        "SELECT script_json FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id " +
         "AND version < :revisao AND script_json IS NOT NULL AND deleted = 'N' ORDER BY version DESC LIMIT 1",
         parametros(ref)
       );
@@ -185,7 +204,7 @@ export class CarrosselService {
     });
   }
 
-  registrarRoteiro(context: TenantContext, ref: Referencia, base: Pick<RoteiroCarrossel, 'pilar' | 'serie' | 'palavra'>,
+  registrarRoteiro(context: TenantContext, ref: Referencia, base: Pick<RoteiroCarrossel, 'pilar' | 'serie' | 'serie_id' | 'palavra'>,
     dados: unknown, consumo: Consumo) {
     return inTenantTransaction(this.pool, context, async db => {
       await gravarUso(db, consumo);
@@ -247,7 +266,7 @@ export class CarrosselService {
       const ideia = await fonte(db, ref.id);
       if (!ideia || hashFonte(ideia) !== atual.source_hash) return { mensagem: 'A ideia mudou desde a geração.', retirar: true };
       const status = { aprovar: 'aprovada', ajustar: 'ajustando', descartar: 'descartada' }[acao];
-      await db.execute("UPDATE tb_idea_carousel SET status = :status, decided_by = :autor, decided_at = UTC_TIMESTAMP(), " +
+      await db.execute("UPDATE tb_idea_carousel SET status = :status, tb_channel_link_decider_id = :autor, decided_at = UTC_TIMESTAMP(), " +
         "updated_at = UTC_TIMESTAMP() WHERE " + filtro, { ...parametros(ref), status, autor: vinculo.id });
       await gravarDecisao(db, { job: acao + '_carrossel', entidade: 'ideia', entidade_id: ref.id,
         dados: { versao: ref.revisao, source_hash: atual.source_hash, vinculo_id: vinculo.id } });
@@ -262,7 +281,7 @@ export class CarrosselService {
       const ajuste = z.string().trim().min(1).max(1000).safeParse(texto);
       if (!ajuste.success) return 'Descreva o ajuste em até 1.000 caracteres.';
       const atual = await ultimo(db, ref.id);
-      if (!atual || atual.version !== ref.revisao || atual.status !== 'ajustando' || atual.decided_by !== vinculo.id) {
+      if (!atual || atual.version !== ref.revisao || atual.status !== 'ajustando' || atual.tb_channel_link_decider_id !== vinculo.id) {
         return 'Não há ajuste pendente desta versão para este chat.';
       }
       const ideia = await fonte(db, ref.id);
@@ -270,8 +289,8 @@ export class CarrosselService {
       await db.execute("UPDATE tb_idea_carousel SET status = 'substituida', updated_at = UTC_TIMESTAMP() WHERE " +
         filtro, parametros(ref));
       await db.execute(
-        "INSERT INTO tb_idea_carousel (tb_tenant_id, idea_id, version, status, source_hash, adjustment) " +
-        "VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :ajuste)",
+        "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, adjustment, created_at, updated_at) " +
+        "VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :ajuste, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
         { id: ref.id, versao: ref.revisao + 1, hash: atual.source_hash, ajuste: ajuste.data }
       );
       return 'Ajuste recebido. Vou gerar a versão ' + (ref.revisao + 1) + '.';

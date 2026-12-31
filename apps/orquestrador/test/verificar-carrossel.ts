@@ -109,7 +109,7 @@ export async function verificarCarrossel(pool: MarketingPool, seed: TenantSeed, 
     } });
     const status = async (versao: number) => {
       const [rows] = await db.execute(
-        'SELECT status FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND version = :versao',
+        'SELECT status FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND version = :versao',
         { id: ideia.id, versao }
       );
       return (rows as { status: string }[])[0]?.status;

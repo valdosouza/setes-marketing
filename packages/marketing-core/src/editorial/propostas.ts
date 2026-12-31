@@ -55,7 +55,7 @@ function assinatura(ideia: Fonte): string {
 async function ler(db: TenantScopedRepository, id: number): Promise<Linha | undefined> {
   const [rows] = await db.execute<Linha[]>(
     `SELECT attempt, status, source_hash, options_json, delivered_json, chosen_option FROM tb_idea_proposal
-      WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND deleted = 'N'`, { id }
+      WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND deleted = 'N'`, { id }
   );
   return rows[0];
 }
@@ -70,9 +70,9 @@ async function aindaAprovador(db: TenantScopedRepository, id: number): Promise<b
 
 export async function enfileirarPropostas(db: TenantScopedRepository, id: number): Promise<void> {
   await db.execute(
-    `INSERT INTO tb_idea_proposal (tb_tenant_id, idea_id, created_at, updated_at)
+    `INSERT INTO tb_idea_proposal (tb_tenant_id, tb_idea_id, created_at, updated_at)
       VALUES (:tb_tenant_id, :id, UTC_TIMESTAMP(), UTC_TIMESTAMP())
-      ON DUPLICATE KEY UPDATE idea_id = idea_id`, { id }
+      ON DUPLICATE KEY UPDATE tb_idea_id = tb_idea_id`, { id }
   );
 }
 
@@ -108,7 +108,7 @@ export class PropostaService {
       await db.execute(
         `UPDATE tb_idea_proposal SET attempt = attempt + 1, status = :status, options_json = :opcoes,
           source_hash = :hash, delivered_json = NULL, updated_at = UTC_TIMESTAMP()
-          WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND deleted = 'N'`,
+          WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND deleted = 'N'`,
         { id, status: reaproveitar ? 'pronta' : 'pendente', hash: reaproveitar ? atual.source_hash : null,
           opcoes: reaproveitar ? JSON.stringify(atual.options_json) : null }
       );
@@ -131,9 +131,9 @@ export class PropostaService {
         return 'A ideia mudou desde a geração. Use /gerar ' + id + ' para solicitar opções atualizadas.';
       }
       await db.execute(
-        `UPDATE tb_idea_proposal SET status = 'aprovada', chosen_option = :escolha, approver_link_id = :vinculo,
+        `UPDATE tb_idea_proposal SET status = 'aprovada', chosen_option = :escolha, tb_channel_link_approver_id = :vinculo,
           approved_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP()
-          WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND deleted = 'N'`,
+          WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND deleted = 'N'`,
         { id, escolha, vinculo: vinculo.id }
       );
       await gravarDecisao(db, { job: 'aprovar_proposta', entidade: 'ideia', entidade_id: id,
@@ -144,11 +144,11 @@ export class PropostaService {
 
   async pendentes(context: TenantContext): Promise<TarefaProposta[]> {
     const db = new TenantScopedRepository(this.pool, context);
-    const [rows] = await db.execute<(RowDataPacket & { idea_id: number; attempt: number })[]>(
-      `SELECT idea_id, attempt FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id
-        AND status IN ('pendente', 'pronta') AND deleted = 'N' ORDER BY idea_id LIMIT 50`
+    const [rows] = await db.execute<(RowDataPacket & { tb_idea_id: number; attempt: number })[]>(
+      `SELECT tb_idea_id, attempt FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id
+        AND status IN ('pendente', 'pronta') AND deleted = 'N' ORDER BY tb_idea_id LIMIT 50`
     );
-    return rows.map(({ idea_id, attempt }) => ({ tipo: 'gerar_propostas', tenant_id: context.tenantId, id: idea_id, revisao: attempt }));
+    return rows.map(({ tb_idea_id, attempt }) => ({ tipo: 'gerar_propostas', tenant_id: context.tenantId, id: tb_idea_id, revisao: attempt }));
   }
 
   preparar(context: TenantContext, tarefa: TarefaProposta) {
@@ -183,7 +183,7 @@ export class PropostaService {
       if (!opcoes.success) return false;
       await db.execute(
         `UPDATE tb_idea_proposal SET status = 'pronta', source_hash = :hash, options_json = :opcoes, updated_at = UTC_TIMESTAMP()
-          WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND deleted = 'N'`,
+          WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND deleted = 'N'`,
         { id: tarefa.id, hash, opcoes: JSON.stringify(opcoes.data) }
       );
       return true;
@@ -195,7 +195,7 @@ export class PropostaService {
       await db.execute(
         `UPDATE tb_idea_proposal SET delivered_json = JSON_ARRAY_APPEND(COALESCE(delivered_json, JSON_ARRAY()), '$', :destino),
           updated_at = UTC_TIMESTAMP()
-          WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND attempt = :revisao AND status = 'pronta' AND deleted = 'N'`,
+          WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND attempt = :revisao AND status = 'pronta' AND deleted = 'N'`,
         { id: tarefa.id, revisao: tarefa.revisao, destino }
       );
     });
@@ -205,7 +205,7 @@ export class PropostaService {
     await inTenantTransaction(this.pool, context, async (db) => {
       await db.execute(
         `UPDATE tb_idea_proposal SET status = :status, updated_at = UTC_TIMESTAMP()
-          WHERE tb_tenant_id = :tb_tenant_id AND idea_id = :id AND attempt = :revisao
+          WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND attempt = :revisao
             AND status IN ('pendente', 'pronta') AND deleted = 'N'`,
         { id: tarefa.id, revisao: tarefa.revisao, status: falhou ? 'falhou' : 'enviada' }
       );

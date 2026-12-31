@@ -77,7 +77,9 @@ Substitua `{semana}` por uma semana ISO, como `2026-W49`. No Claude, você tamb�
 pode pedir que use a skill `setes-agencia-conteudo`, se estiver instalada.
 Use `posts_discard` depois de confirmar com o editor que um rascunho excedente
 pode ser descartado. O descarte libera a posição e as ideias sem outro post
-ativo. As alterações pelo MCP gravam uma decisão em `tb_decision_log`. Envie
+ativo. Quando a ideia candidata vier com `arte_aprovada`, crie o carrossel
+informando `arte_ideia_id` e omita série, roteiro, legenda e palavra-chave: eles
+são lidos da arte aprovada. As alterações pelo MCP gravam uma decisão em `tb_decision_log`. Envie
 `modelo` quando o identificador do modelo estiver disponível.
 
 O plano editorial também está disponível como recurso MCP

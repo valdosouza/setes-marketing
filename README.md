@@ -40,7 +40,7 @@ as ideias do cliente. O papel colaborador acessa as próprias ideias.
 
 ## Carrossel no Telegram
 
-Com a migração `0006` aplicada, defina `PROPOSTAS_COM_ARTE=true` no `.env` da
+Com as migrações aplicadas até a `0007`, defina `PROPOSTAS_COM_ARTE=true` no `.env` da
 captura e do orquestrador. Para o teste no Windows, `ARTE_CHROMIUM_PATH` pode apontar
 para o Chrome instalado. Sem esse parâmetro, prepare o navegador com
 `pnpm --filter @setes/captura exec playwright-core install chromium`.
@@ -57,9 +57,12 @@ Registre o webhook com `allowed_updates` contendo `message` e `callback_query`.
   e **Descartar**. Ao tocar em **Ajustar**, responda à pergunta do bot com a
   alteração desejada. Também vale `/ajuste ID-VERSÃO TEXTO`.
 - Os PNGs originais de 1080 × 1350 ficam na mídia local do cliente. O layout
-  é o da Setes. Neste ensaio, mantém-se o limite de 900 caracteres na legenda
-  e a palavra-chave é definida pelo pilar conforme o desenho. Um pilar sem
+  é o da Setes. A legenda vai até 1.500 caracteres. A palavra-chave sai da
+  série, pela tabela `arte.palavras` da configuração do cliente. Um pilar sem
   série de carrossel fica pendente de configuração editorial.
+- A ideia que já entrou na semana também pode receber e aprovar a arte. Para usar
+  a arte aprovada num post, informe `arte_ideia_id` em `posts_create_draft` ou
+  `posts_update`. O post aponta para a versão aprovada e lê dela o conteúdo.
 
 ## Duas propostas por ideia
 
@@ -96,8 +99,8 @@ o orquestrador. Use `/gerar ID` também para pedir uma nova tentativa após falh
 
 ## Processamento em fila
 
-Com a conexão ao MySQL configurada, aplique as migrações até a `0005` para o
-fluxo de texto ou até a `0006` com a arte habilitada. Use a mesma
+Com a conexão ao MySQL configurada, aplique todas as migrações com
+`pnpm migrate up`. Os processos conferem a `0007` ao iniciar. Use a mesma
 `MARKETING_MEDIA_ROOT` da captura. Configure `REDIS_URL`, `TELEGRAM_BOT_TOKEN`,
 `OPENAI_API_KEY` e a tarifa `WHISPER_USD_MINUTO` no ambiente ou em `.env`.
 Escolha o classificador de ideias no `.env` e reinicie o orquestrador após trocar.

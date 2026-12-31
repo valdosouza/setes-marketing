@@ -176,7 +176,7 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
     await fila.agendarPendentes();
     await ate(async () => {
       const [rows] = await dbA.execute(
-        "SELECT idea_id FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id AND status = 'enviada'"
+        "SELECT tb_idea_id FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id AND status = 'enviada'"
       );
       return Array.isArray(rows) && rows.length === 1;
     });
@@ -191,7 +191,7 @@ export async function verificarFluxo(pool: MarketingPool, seed: TenantSeed, redi
       captura.receber(canal, { chat: '91001', id: '104', texto: '/aprovar 1-1 B' })
     ]);
     const [escolhida] = await dbA.execute(
-      'SELECT status, chosen_option FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id AND idea_id = 1'
+      'SELECT status, chosen_option FROM tb_idea_proposal WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = 1'
     );
     expect(escolhida).toEqual([{ status: 'aprovada', chosen_option: expect.stringMatching(/^[AB]$/) }]);
     expect(msgs.filter(({ texto }) => /^Opção [AB] aprovada/.test(texto))).toHaveLength(1);

@@ -4,6 +4,7 @@ import type { MarketingPool } from '../db/pool.js';
 import { inTenantTransaction, type TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { cicloDaSemana, postsCabemNaSemana, proximaSemanaIso } from './calendario.js';
+import { ideiasComArteAprovada } from './carrossel.js';
 import { transicaoSemana, type SemanaStatus } from './estados.js';
 import { consultarIdeias } from './ideias.js';
 import { listarPostsDaSemana } from './posts.js';
@@ -37,12 +38,14 @@ export class SemanaService {
       const chave = semana ?? proximaSemanaIso(agora, ativa.fuso);
       const ciclo = cicloDaSemana(ativa.config.rodizio, chave);
       const gravada = await semanaGravada(db, chave);
+      const candidatas = await consultarIdeias(db, { status: 'classificada', limite: 15 }, ciclo.pilares_foco, true);
+      const comArte = await ideiasComArteAprovada(db);
       return {
         semana: chave, ciclo: ciclo.rotulo, tema: gravada?.theme ?? ciclo.nome,
         status: gravada?.status ?? 'aberta',
         resumo_status: estadoResumo(gravada),
         posts: await listarPostsDaSemana(db, chave),
-        candidatas: await consultarIdeias(db, { status: 'classificada', limite: 15 }, ciclo.pilares_foco, true)
+        candidatas: candidatas.map((ideia) => ({ ...ideia, arteAprovada: comArte.has(ideia.id) }))
       };
     });
   }

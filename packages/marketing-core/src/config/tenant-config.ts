@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { inicioSemanaIso } from '../editorial/calendario.js';
 
 const identifierSchema = z.string().trim().min(1);
+export const palavraDirect = z.string().regex(/^[A-Z]{2,20}$/);
 const formatSchema = z.enum(['reel', 'carrossel', 'story', 'trial_reel']);
 
 export const TenantConfigPersistidaSchema = z
@@ -61,6 +62,10 @@ export const TenantConfigPersistidaSchema = z
     palavras_chave: z.array(
       z.object({ palavra: identifierSchema, destino: z.string().trim().min(1) })
     ),
+    arte: z.object({
+      modelo: z.literal('setes'),
+      palavras: z.array(z.object({ serie: identifierSchema, palavra: palavraDirect }))
+    }).optional(),
     horarios: z.object({
       montar_semana: z.object({ dia: identifierSchema, hora: z.string().regex(/^\d{2}:\d{2}$/) }),
       publicacao: z.array(
@@ -131,6 +136,12 @@ export const TenantConfigSchema = TenantConfigPersistidaSchema.superRefine((conf
   checar('rodizio', config.rodizio.ciclos.map(({ rotulo }) => rotulo), 10, true);
   checar('semana_padrao', config.semana_padrao.map(({ dia }) => dia), 10);
   checar('palavras_chave', config.palavras_chave.map(({ palavra }) => palavra), 20, true);
+  const palavrasDaArte = config.arte?.palavras ?? [];
+  checar('arte', palavrasDaArte.map(({ serie }) => serie), 60, true);
+  if (palavrasDaArte.some(({ serie, palavra }) => !config.series.some(({ id }) => id === serie) ||
+      !config.palavras_chave.some((item) => item.palavra === palavra))) {
+    ctx.addIssue({ code: 'custom', path: ['arte'], message: 'Série ou palavra da arte fora do plano editorial' });
+  }
   const horarios = [config.horarios.montar_semana, ...config.horarios.publicacao];
   if (horarios.some(({ hora }) => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hora))) {
     ctx.addIssue({ code: 'custom', path: ['horarios'], message: 'Informe um horário entre 00:00 e 23:59' });

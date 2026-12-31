@@ -21,6 +21,13 @@ describe('TenantConfigSchema', () => {
     })).toThrow(/20 caracteres/);
   });
 
+  it('recusa arte com série ou palavra fora do plano', () => {
+    for (const item of [{ serie: 'inventada', palavra: 'NOTA' }, { serie: 'nota_sem_susto', palavra: 'OUTRA' }]) {
+      expect(() => TenantConfigSchema.parse({ ...seed.config, arte: { modelo: 'setes', palavras: [item] } }))
+        .toThrow(/fora do plano/);
+    }
+  });
+
   it('recusa pesos que não somam 100%', () => {
     const invalid = structuredClone(seed.config);
     invalid.pilares[0].peso_percentual = 31;

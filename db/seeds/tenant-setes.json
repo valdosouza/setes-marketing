@@ -65,6 +65,20 @@
       { "palavra": "PROJETO", "destino": "projeto sob medida" },
       { "palavra": "WEB", "destino": "ERP web" }
     ],
+    "arte": {
+      "modelo": "setes",
+      "palavras": [
+        { "serie": "prompt_semana", "palavra": "PROMPT" },
+        { "serie": "pilula_ia", "palavra": "PROMPT" },
+        { "serie": "nota_sem_susto", "palavra": "NOTA" },
+        { "serie": "reforma_60", "palavra": "NOTA" },
+        { "serie": "funciona_assim", "palavra": "DEMO" },
+        { "serie": "um_dia_loja", "palavra": "DEMO" },
+        { "serie": "legado_ia", "palavra": "LEGADO" },
+        { "serie": "diario_migracao", "palavra": "LEGADO" },
+        { "serie": "zero_contrato", "palavra": "PROJETO" }
+      ]
+    },
     "horarios": {
       "montar_semana": { "dia": "quinta", "hora": "09:00" },
       "publicacao": [

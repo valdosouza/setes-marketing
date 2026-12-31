@@ -35,7 +35,7 @@ async function main() {
   let fila: ReturnType<typeof criarFila> | undefined;
   try {
     const arte = config.PROPOSTAS_COM_ARTE === 'true';
-    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = ?', [arte ? 6 : 5]);
+    const [migracao] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 7');
     if (!Array.isArray(migracao) || !migracao.length) throw new Error('Migração pendente');
     const provedores = criarProvedores({
       raizMidia: env.MARKETING_MEDIA_ROOT, openaiKey: config.OPENAI_API_KEY,
@@ -84,7 +84,7 @@ main().catch((error: unknown) => {
   if (error instanceof z.ZodError) {
     console.error('Configuração inválida em ' + error.issues.map((issue) => issue.path.join('.')).join(', '));
   } else {
-    console.error('Falha ao iniciar o orquestrador. Confira MySQL, migração 0005, Redis e tarifas configuradas.');
+    console.error('Falha ao iniciar o orquestrador. Confira MySQL, migrações, Redis e tarifas configuradas.');
   }
   process.exitCode = 1;
 });

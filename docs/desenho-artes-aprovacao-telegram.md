@@ -243,6 +243,9 @@ O Telegram recomprime as fotos do álbum. A prévia serve para aprovar; o arquiv
 O ajuste por texto ou áudio é o passo `ARTE.E3.P2` da árvore. Como a decisão do Valdo é pedir uma modificação quando não gostar
 (§1), o Ajustar só fica útil com o ajuste por texto entregue junto; o áudio pode vir depois.
 
+**Revisto em 2026-12-31 (`SETES-MARKETING#14`)**: a recomendação abaixo não vale mais. O post aponta para a versão aprovada da arte e não
+copia o conteúdo; `tb_approval` fica sem uso.
+
 Recomendação para a etapa 3: na aprovação, criar o `tb_post` (roteiro em `script_json`, legenda em `caption`, `keyword`, `series`,
 `version`) e a linha em `tb_approval` com `post_id` e `version`. É o que a publicação vai conferir (PUBLI.E2.P1.T2: só publica a
 versão exata que foi aprovada).

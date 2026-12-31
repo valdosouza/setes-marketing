@@ -8,6 +8,7 @@ import { hashSecret } from '../src/crypto.js';
 import { migrateDown, migrateUp } from '../src/db/migrations.js';
 import { inTransaction, TenantScopedRepository } from '../src/db/scoped.js';
 import { loadTenantSeed, seedTenant } from '../src/db/seed.js';
+import { createMarketingPool } from '../src/db/pool.js';
 import { columns, tenantTables } from '../src/db/tables.js';
 import { TenantAdminService } from '../src/tenant/admin.js';
 import { ConfigService } from '../src/config/service.js';
@@ -22,8 +23,10 @@ import { armazenamentoLocal } from '../../../apps/captura/src/midia.js';
 import { Telegram } from '../../../apps/captura/src/telegram.js';
 import updates from '../../../apps/captura/test/fixtures/updates.json';
 import { verificarCarrossel } from '../../../apps/orquestrador/test/verificar-carrossel.js';
+import { verificarArteNoPost } from '../../../apps/orquestrador/test/verificar-arte-no-post.js';
 import { verificarFluxo } from '../../../apps/orquestrador/test/verificar-fluxo.js';
 import { verificarInspector, verificarMcp } from '../../../mcps/ideias/test/verificar-mcp.js';
+import { verificarMigracao0007 } from './verificar-migracao.js';
 
 const testDb = process.env.MARKETING_TEST_DB_URL;
 const dbPath = (path: string) => fileURLToPath(new URL('../../../db/' + path, import.meta.url));
@@ -40,11 +43,12 @@ beforeAll(async () => {
     'SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()'
   );
   expect(existing).toHaveLength(0);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(6);
+  await verificarMigracao0007(pool, dbPath('migrations'), (await loadTenantSeed(dbPath('seeds/tenant-setes.json'))).config);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(7);
   expect(await migrateUp(pool, dbPath('migrations'))).toBe(0);
-  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(6);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(6);
-}, 30_000);
+  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(7);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(7);
+}, 60_000);
 
 afterAll(async () => { await pool?.end(); });
 
@@ -447,6 +451,26 @@ it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
     await verificarCarrossel(pool, seed, process.env.MARKETING_TEST_REDIS_URL ?? '');
   }, 30_000
 );
+
+it.skipIf(!testDb)('liga o post à arte aprovada e recusa dados inválidos no banco', async () => {
+  await verificarArteNoPost(pool, await loadTenantSeed(dbPath('seeds/tenant-setes.json')));
+}, 30_000);
+
+it.skipIf(!testDb)('fixa fuso, isolamento e modo estrito em cada conexão', async () => {
+  const url = new URL(testDb ?? '');
+  const sessao = createMarketingPool({
+    DB_HOST: url.hostname, DB_PORT: Number(url.port || 3306), DB_DATABASE: url.pathname.slice(1),
+    DB_USER: decodeURIComponent(url.username), DB_PASSWORD: decodeURIComponent(url.password)
+  } as Parameters<typeof createMarketingPool>[0]);
+  try {
+    const [rows] = await sessao.query<RowDataPacket[]>(
+      'SELECT @@SESSION.time_zone AS fuso, @@SESSION.transaction_isolation AS isolamento, @@SESSION.sql_mode AS modo'
+    );
+    expect(rows[0]).toMatchObject({ fuso: '+00:00', isolamento: 'REPEATABLE-READ', modo: expect.stringContaining('STRICT_TRANS_TABLES') });
+  } finally {
+    await sessao.end();
+  }
+});
 
 it.skipIf(!testDb)('exercita MCP com ferramentas, recurso e isolamento por token', async () => {
   const seed = await loadTenantSeed(dbPath('seeds/tenant-setes.json'));

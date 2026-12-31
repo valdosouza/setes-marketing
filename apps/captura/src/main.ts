@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const pool = createMarketingPool(env);
   try {
     const arte = config.PROPOSTAS_COM_ARTE === 'true';
-    const [mig] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = ?', [arte ? 6 : 5]);
+    const [mig] = await pool.execute('SELECT version FROM tb_schema_migration WHERE version = 7');
     if (!Array.isArray(mig) || mig.length !== 1) throw new Error('Migração pendente');
     const captura = new CapturaService(new VinculoCanalService(pool), new IdeiaService(pool),
       armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool), arte ? new CarrosselService(pool) : undefined);

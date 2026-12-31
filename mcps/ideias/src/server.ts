@@ -24,7 +24,9 @@ const errosDeRegra = new Set([
   'A mesclagem exige ideias capturadas ou classificadas', 'Classificação exige um pilar',
   'Ideia usada não pode ser editada', 'A semana precisa de um rascunho para cada posição da semana-padrão',
   'A série precisa pertencer ao pilar', 'Ideia vinculada a um post ativo', 'Dia e formato sem vaga na semana-padrão',
-  'A semana precisa ter um resumo com falha'
+  'A semana precisa ter um resumo com falha', 'A ideia não tem arte aprovada',
+  'A arte aprovada exige o formato carrossel', 'A ideia da arte precisa estar vinculada ao post',
+  'Informe série, roteiro e legenda ou uma arte aprovada', 'Série, roteiro, legenda e palavra-chave vêm da arte aprovada'
 ]);
 
 function erroSeguro(error: unknown): string {
@@ -111,7 +113,7 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
       return { dados: { id } };
     });
 
-  registrar('posts_create_draft', 'Crie um rascunho editorial e vincule as ideias usadas. Use o calendário e o plano como referência.',
+  registrar('posts_create_draft', 'Crie um rascunho editorial e vincule as ideias usadas. Use o calendário e o plano como referência. Para uma ideia com arte aprovada, informe arte_ideia_id no lugar de série, roteiro, legenda e palavra-chave.',
     CriarPostSchema.extend({ semana, modelo: modeloMcp }), false, async (ctx, { modelo, ...args }) => {
       const { id } = await posts.criarRascunho(ctx, args, { modelo });
       return { dados: { post_id: id } };
@@ -120,7 +122,7 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
   registrar('posts_get', 'Leia um post completo e as ideias vinculadas.', z.object({ id: idEditorial }).strict(),
     true, async (ctx, { id }) => ({ dados: await posts.obter(ctx, id) }));
 
-  registrar('posts_update', 'Edite o conteúdo de um post. Se já saiu de rascunho, gere nova versão em rascunho.',
+  registrar('posts_update', 'Edite o conteúdo de um post. Se já saiu de rascunho, gere nova versão em rascunho. Use arte_ideia_id para ligar a arte aprovada de uma ideia do post.',
     EditarPostSchema.extend({ id: idEditorial, modelo: modeloMcp }), false,
     async (ctx, { id, modelo, ...args }) => ({ dados: await posts.editar(ctx, id, args, { modelo }) }));
 
@@ -132,7 +134,7 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     z.object({ semana: semana.optional() }).strict(), true, async (ctx, args) => {
       const { candidatas, ...agenda } = await calendario.obter(ctx, args.semana);
       return { dados: { ...agenda, candidatas: candidatas.map((ideia) => ({
-        ...ideiaResumida(ideia), trecho: (ideia.transcricao ?? ideia.texto)?.slice(0, 500) ?? null
+        ...ideiaResumida(ideia), arte_aprovada: ideia.arteAprovada, trecho: (ideia.transcricao ?? ideia.texto)?.slice(0, 500) ?? null
       })) } };
     });
 
