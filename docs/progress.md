@@ -9,7 +9,7 @@ Atualizado em 2026-12-31. Estado técnico do código na `main`, base `3bfd5ea`, 
 | F3 · Telegram | Vínculo, captura de texto e anexos, comandos e webhook implementados. Texto e áudio têm evidência de uso real em ensaios anteriores | [Captura](../apps/captura/src/) e [repasse F6](repasse-f6.md) |
 | F4 · Fila | Transcrição, classificação, provedores selecionáveis, envio e reenvio de resumo implementados. Áudio real até classificação consta no repasse | [Fila](../apps/orquestrador/src/fila.ts) e [repasse F6](repasse-f6.md) |
 | F5 · MCP | Onze ferramentas e recurso editorial pelos transportes stdio e HTTP local. Integração exercitada em MySQL | [MCP](../mcps/ideias/src/server.ts) e [guia semanal](montar-semana.md) |
-| F6 · SaveInCloud | Nó atualizado para `a82ffc1` em 2026-12-31, com a migração `0006` e os três processos no ar. Áudio comprovado em versão anterior. Arte habilitada sem verificação no nó | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
+| F6 · SaveInCloud | Nó atualizado para `791b1b2` em 2026-12-31, com a migração `0007` e os três processos no ar. Áudio comprovado em versão anterior. Arte habilitada sem verificação no nó | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
 | Arte no Telegram | Álbum de dois PNGs, legenda, ajuste e aprovação validados com o bot local em 2026-12-17. A ideia 1 chegou à versão 3 e a aprovação apareceu no Telegram e na auditoria. Descarte coberto por teste automatizado | [Handoff](handoff.md) e [teste de carrossel](../apps/orquestrador/test/verificar-carrossel.ts) |
 | Publicação e produto | Integração de publicação com a Meta, painel e onboarding seguem planejados. Aprovar no Telegram grava uma decisão editorial | [Especificações e requisitos](specifications/README.md) |
 
