@@ -1,14 +1,25 @@
 # Handoff
 
-- **Atualização.** 2026-12-17, Codex.
-- **Base Git.** `main`, `0d0b9a6` na abertura, sincronizada com a referência local `origin/main`. O checkout estava limpo.
-- **Objetivo da sessão.** Auditar a implementação, os requisitos e a documentação, e preparar a retomada entre Codex e Claude Code.
-- **Última entrega funcional.** Carrossel de dois slides na fila existente. No bot de teste local, o ajuste gerou e entregou a versão 3 da ideia 1. A aprovação registrou um evento no MySQL e Rodrigo confirmou a mensagem no Telegram.
-- **Atividade documental.** README reorganizado. Entradas compartilhadas em `AGENTS.md` e `CLAUDE.md`. Navegação, arquitetura, desenvolvimento, progresso, decisões e requisitos em [docs/](../README.md#documentação).
-- **Entrega.** A revisão contém somente documentação. Consulte `git log -1 -- docs/handoff.md` para identificar o commit que publicou esta retomada.
-- **Decisão da sessão.** Usar o Git como memória da implementação e retomada. Manter os documentos de origem e referenciar o Vault para requisitos e ratificações. Claude Code importa as regras de `AGENTS.md`.
-- **Verificações.** Em Node.js 24.22.0 e pnpm 11.25.0, build e lint passaram. A suíte com MySQL e Redis locais teve 107 testes aprovados e 1 ignorado, o MCP Inspector opcional. A primeira tentativa usou um nome de schema fora do contrato da suíte. O novo schema com sufixo alfanumérico foi aceito e os schemas descartáveis foram limpos. Links relativos e diff da documentação foram conferidos.
-- **Pendências para confirmar.** O estado atual da SaveInCloud, o Chromium no nó e o aceite de uma semana real por Valdo seguem sem verificação nesta auditoria. Também falta observar o carregamento das instruções em uma sessão real do Claude Code. Consulte [progresso](progress.md) para as decisões editoriais abertas.
-- **Próxima ação.** Quando Valdo disponibilizar o nó, rodar o [ensaio de Chromium](../deploy/saveincloud/teste-chromium-no.sh) e registrar o resultado antes de habilitar arte lá. Enquanto isso, a F6 tem trabalho local no endpoint `/health` descrito no [repasse](repasse-f6.md).
+- **Atualização.** 2026-12-31, Claude Code, na sessão de Valdo.
+- **Base Git.** `main`, `a82ffc1` na abertura. Esta entrega altera somente `docs/handoff.md`, `docs/progress.md` e `docs/decisions.md`. Consulte `git log -1 -- docs/handoff.md` para o commit.
+- **Servidor.** O ambiente da SaveInCloud foi religado e atualizado para `a82ffc1` em 2026-12-31, com a migração `0006` aplicada. Os três processos ficaram `online` e o webhook sem segredo responde 403. As artes não foram habilitadas e nenhuma ideia foi enviada ao bot depois da atualização.
+- **Decisões novas.** Valdo respondeu às perguntas P-4 a P-8. O resumo está em [decisões](decisions.md), nas linhas `SETES-MARKETING#8` a `#12`.
+- **Verificações.** Só documentação mudou. Build, lint e testes não foram executados nesta sessão.
+
+## Trabalho para o Rodrigo
+
+1. **Início sem MySQL.** Ao ligar o ambiente, captura e MCP registraram falha ao iniciar, com a orientação de conferir o MySQL, e não tentaram de novo. O endereço ficou em 502 até o nó Node.js ser reiniciado. A leitura provável é que o MySQL ainda não aceitava conexão e que o processo falhou sem encerrar, já que os `main.ts` usam `process.exitCode` e o PM2 só reinicia o que termina. Isso não foi reproduzido. Aceite: com o MySQL indisponível no início e disponível depois, os três processos voltam sozinhos.
+2. **Palavra-chave por série.** Trocar o mapa por pilar de [carrossel.ts](../packages/marketing-core/src/editorial/carrossel.ts) pela tabela do [desenho, §4.4](desenho-artes-aprovacao-telegram.md#44-palavra-chave-e-série). Falta definir como reconhecer que o assunto é o ERP web, caso da palavra `WEB`. Proponha a regra a Valdo antes de implementar.
+3. **Legenda até 1.500 caracteres.** O limite de 900 está em `carrossel.ts`, em `propostas.ts` e nas instruções de `apps/orquestrador/src/provedores.ts`.
+4. **Série de carrossel no pilar `projeto`.** Aprovada. O nome ainda será escolhido por Valdo.
+5. **F6.** Seguem pendentes o `/health` e a entrada externa do MCP, descritos no [repasse](repasse-f6.md).
+
+## Pendências com Valdo
+
+- Enviar uma ideia ao bot do servidor e conferir a classificação e o `/gerar`.
+- Recuperar o Web SSH do nó, que recusa o login. O [ensaio de Chromium](../deploy/saveincloud/teste-chromium-no.sh) e a troca do registro do webhook dependem dele. O script do webhook que está no nó pode ser anterior ao do repositório e precisa incluir `callback_query` para os botões funcionarem.
+- Escolher o nome da série de carrossel do pilar `projeto`.
+
+**Próxima ação.** Corrigir o início sem MySQL. Até lá, confira o endereço depois de ligar o ambiente e reinicie o nó Node.js se aparecer "Application Down".
 
 Para retomar, confira o diff e leia somente a [especificação da tarefa](specifications/README.md).
