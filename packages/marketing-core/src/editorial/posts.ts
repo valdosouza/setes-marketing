@@ -45,8 +45,9 @@ type Conteudo = z.output<typeof conteudo>;
 type Informado = { [K in keyof Conteudo]?: Conteudo[K] | undefined };
 type RoteiroDaArte = ReturnType<typeof lerRoteiroDaArte>['roteiro'];
 type ArteDoPost = { ideia_id: number; versao: number };
-export type Post = Omit<Conteudo, 'roteiro'> & {
-  roteiro: Conteudo['roteiro'] | RoteiroDaArte; arte: ArteDoPost | null;
+export type Post = Omit<Conteudo, 'roteiro' | 'legenda'> & {
+  /** Vazio enquanto o post da agenda espera a aprovação da arte. */
+  roteiro: Conteudo['roteiro'] | RoteiroDaArte | null; legenda: string | null; arte: ArteDoPost | null;
   id: number; semana: string; status: PostStatus; versao: number;
 };
 // Com arte vinculada, o post grava só a referência. O conteúdo aprovado mora em tb_idea_carousel.
@@ -57,7 +58,7 @@ export type PostCompleto = Post & { ideias: Ideia[] };
 
 type LinhaPost = RowDataPacket & {
   id: number; week: string; day: string; format: Post['formato']; series: string; theme: string;
-  script_json: Conteudo['roteiro']; caption: string; keyword: string | null; status: PostStatus; version: number;
+  script_json: Conteudo['roteiro'] | null; caption: string | null; keyword: string | null; status: PostStatus; version: number;
   tb_idea_carousel_idea_id: number | null; tb_idea_carousel_version: number | null; art_json: unknown;
 };
 
@@ -217,6 +218,7 @@ export class PostService {
       const post = await lerPost(db, id);
       const jaRascunho = post.status === 'rascunho';
       const estado = jaRascunho ? 'rascunho' : transicaoPost(post.status, 'rascunho');
+      if (!post.roteiro && mudanca.arte_ideia_id === undefined) throw new Error('O post da agenda espera a aprovação da arte');
       const { config } = await lerConfigAtiva(db);
       const { arte_ideia_id, ...editado } = mudanca;
       const base = {

@@ -75,11 +75,19 @@ export async function verificarMigracao0007(pool: Pool, origem: string, config: 
     await pool.query(`INSERT INTO tb_tenant (id, name, slug, created_at, updated_at) VALUES
       (1, 'Setes', 'setes', ${datas}), (2, 'Outro', 'outro', ${datas})`);
     await pool.query(`INSERT INTO tb_tenant_config (tb_tenant_id, version, config_json, created_at, updated_at)
-      VALUES (1, 1, ?, ${datas}), (2, 1, ?, ${datas})`, Array(2).fill(JSON.stringify({ ...config, calendario: undefined })));
+      VALUES (1, 1, ?, ${datas}), (2, 1, ?, ${datas})`, Array(2).fill(JSON.stringify({ ...config, calendario: undefined, agenda: undefined })));
+    const agendas = async () => (await pool.query<RowDataPacket[]>(
+      "SELECT config_json->'$.agenda' AS agenda FROM tb_tenant_config ORDER BY tb_tenant_id"))[0].map((row) => row.agenda);
     const calendarios = async () => (await pool.query<RowDataPacket[]>(
       "SELECT config_json->'$.calendario' AS temas FROM tb_tenant_config ORDER BY tb_tenant_id"))[0].map((row) => row.temas);
-    expect(await migrateUp(pool, origem)).toBe(2);
+    expect(await migrateUp(pool, origem)).toBe(3);
+    expect(await agendas()).toEqual([(config as { agenda: unknown }).agenda, null]);
     expect(await calendarios()).toEqual([(config as { calendario: unknown }).calendario, null]);
+    // A descida da 0010 devolve a semana e o dia de montagem anteriores, só para a Setes.
+    expect(await migrateDown(pool, origem)).toBe(1);
+    expect(await agendas()).toEqual([null, null]);
+    expect(await linha("SELECT config_json->>'$.horarios.montar_semana.dia' AS dia, config_json->'$.semana_padrao[0].formatos' AS formatos FROM tb_tenant_config WHERE tb_tenant_id = 1"))
+      .toEqual({ dia: 'quinta', formatos: ['reel'] });
     expect(await migrateDown(pool, origem)).toBe(1);
     expect(await calendarios()).toEqual([null, null]);
     expect(await migrateDown(pool, origem, true)).toBe(8);

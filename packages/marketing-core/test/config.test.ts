@@ -21,6 +21,13 @@ describe('TenantConfigSchema', () => {
     })).toThrow(/20 caracteres/);
   });
 
+  it('recusa agenda com dia sem horário, repetido ou assunto fora do plano', () => {
+    for (const dias of [
+      [{ dia: 'sábado', pilares: ['ia'] }], [{ dia: 'segunda', pilares: ['inventado'] }], [{ dia: 'Segunda', pilares: ['ia'] }],
+      [{ dia: 'segunda', pilares: ['ia'] }, { dia: 'segunda', pilares: ['fiscal'] }]
+    ]) expect(() => TenantConfigSchema.parse({ ...seed.config, agenda: { dias } })).toThrow(/agenda|repetidos/);
+  });
+
   it('recusa arte com série ou palavra fora do plano', () => {
     for (const item of [{ serie: 'inventada', palavra: 'NOTA' }, { serie: 'nota_sem_susto', palavra: 'OUTRA' }]) {
       expect(() => TenantConfigSchema.parse({ ...seed.config, arte: { modelo: 'setes', palavras: [item] } }))

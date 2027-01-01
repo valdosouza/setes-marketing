@@ -1,6 +1,6 @@
 # Publicar no Instagram
 
-O aprovador publica a arte aprovada pelo Telegram, com o botão **Publicar agora**. Aprovar não publica. Nada vai ao ar sem esse segundo toque.
+O aprovador publica a arte aprovada pelo Telegram, com o botão **Publicar agora**. Aprovar não publica na hora. A exceção é a arte que já tem dia na [agenda](agenda.md): a mensagem informa a data, e aprovar autoriza a saída nela.
 
 ## Uso
 
@@ -42,6 +42,6 @@ O worker confere a autorização no início e a cada seis horas. Mesmo sem prazo
 
 ## Limites
 
-- Só carrossel de arte aprovada. Horário marcado, métricas e Reels são etapas seguintes.
+- Só carrossel de arte aprovada. O horário marcado está na [agenda](agenda.md). Métricas e Reels são etapas seguintes.
 - Se o post sair e a Meta não o devolver na lista recente, o aviso chega sem o link.
 - Os testes usam um Instagram simulado. A publicação real foi provada em 2027-01-01: Valdo publicou pelo bot em `@webmastersetes`, com o app ainda não publicado na Meta, e informou que todos conseguem ver o post.

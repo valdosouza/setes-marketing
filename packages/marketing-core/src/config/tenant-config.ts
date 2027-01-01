@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { inicioSemanaIso } from '../editorial/calendario.js';
+import { diasDaSemana, inicioSemanaIso } from '../editorial/calendario.js';
 
 const identifierSchema = z.string().trim().min(1);
 export const palavraDirect = z.string().regex(/^[A-Z]{2,20}$/);
@@ -81,6 +81,10 @@ export const TenantConfigPersistidaSchema = z
         z.object({ dia: identifierSchema, hora: z.string().regex(/^\d{2}:\d{2}$/) })
       )
     }),
+    // Assunto de cada dia. Sem isto, nada é agendado sozinho. A hora vem de horarios.publicacao.
+    agenda: z.object({
+      dias: z.array(z.object({ dia: identifierSchema, pilares: z.array(identifierSchema).min(1) })).min(1)
+    }).optional(),
     limites: z.object({
       ideias_mes: z.number().int().positive().nullable(),
       posts_semana: z.number().int().positive().nullable()
@@ -160,6 +164,15 @@ export const TenantConfigSchema = TenantConfigPersistidaSchema.superRefine((conf
   const horarios = [config.horarios.montar_semana, ...config.horarios.publicacao];
   if (horarios.some(({ hora }) => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hora))) {
     ctx.addIssue({ code: 'custom', path: ['horarios'], message: 'Informe um horário entre 00:00 e 23:59' });
+  }
+  if (config.agenda) {
+    const { dias } = config.agenda;
+    checar('agenda', dias.map(({ dia }) => dia), 10, true);
+    if (!diasDaSemana.includes(config.horarios.montar_semana.dia) || dias.some(({ dia, pilares }) => !diasDaSemana.includes(dia) ||
+        !config.horarios.publicacao.some((item) => item.dia === dia) ||
+        pilares.some((pilar) => !config.pilares.some(({ id }) => id === pilar)))) {
+      ctx.addIssue({ code: 'custom', path: ['agenda'], message: 'Dia sem horário ou pilar da agenda fora do plano editorial' });
+    }
   }
 });
 

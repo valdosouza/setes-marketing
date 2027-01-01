@@ -12,6 +12,7 @@ Atualizado em 2027-01-01. Estado técnico do código na `main`, base `d3082f1`. 
 | F6 · SaveInCloud | Nó atualizado para `d3082f1` em 2027-01-01, com a migração `0009` e os três processos no ar. Arte de duas imagens e botões testados por Valdo no Telegram; a de cinco ainda não. Áudio comprovado em versão anterior | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
 | Arte no Telegram | Carrossel de cinco slides programado e testado em 2027-01-01, já no servidor e à espera do teste de Valdo no Telegram. Antes dele: álbum de dois PNGs, legenda, ajuste e aprovação validados com o bot local em 2026-12-17. A ideia 1 chegou à versão 3 e a aprovação apareceu no Telegram e na auditoria. Descarte coberto por teste automatizado | [Handoff](handoff.md) e [teste de carrossel](../apps/orquestrador/test/verificar-carrossel.ts) |
 | Publicação no Instagram | Botão **Publicar agora** no servidor, com a conta `@webmastersetes` ligada pelo app Setes Marketing. Primeiro post real em 2027-01-01, visível para todos, segundo Valdo | [Guia](publicar-instagram.md) |
+| Agenda | O bot monta a semana, pede a aprovação e publica no dia. Programada e testada no computador em 2027-01-01, com Telegram e Instagram simulados. Ainda não foi ao servidor | [Regras](agenda.md) e [teste](../apps/orquestrador/test/verificar-agenda.ts) |
 | Produto | Painel e onboarding seguem planejados. | [Especificações e requisitos](specifications/README.md) |
 
 ## Pendências e bloqueios

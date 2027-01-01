@@ -1,7 +1,7 @@
 import { DelayedError, Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
 import { z } from 'zod';
-import type { MarketingPool, CanalMensagem, Tarefa, TarefaProposta, TarefaCarrossel, TarefaPublicacao } from '@setes/marketing-core';
-import { CarrosselService, formatarPropostas, ProcessamentoService, PropostaService, PublicacaoService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
+import type { MarketingPool, CanalMensagem, Tarefa, TarefaProposta, TarefaCarrossel, TarefaPublicacao, TarefaAgenda } from '@setes/marketing-core';
+import { AgendaService, CarrosselService, formatarPropostas, ProcessamentoService, PropostaService, PublicacaoService, LimiteIdeiasAtingido, TenantContext } from '@setes/marketing-core';
 import type { criarRenderArte } from '@setes/captura/arte';
 import { FalhaInstagram } from '@setes/captura/instagram';
 import type { Telegram } from '@setes/captura/telegram';
@@ -9,9 +9,11 @@ import type { criarPublicador } from './publicador.js';
 import type { Provedores } from './provedores.js';
 
 const id = z.number().int().positive().max(2_147_483_647);
-type TarefaFila = Tarefa | TarefaProposta | TarefaCarrossel | TarefaPublicacao;
+type TarefaFila = Tarefa | TarefaProposta | TarefaCarrossel | TarefaPublicacao | TarefaAgenda;
 const tarefaSchema = z.union([
   z.object({ tipo: z.literal('publicar_arte'), tenant_id: id, id, revisao: id, tentativa: id }),
+  z.object({ tipo: z.literal('avisar_agenda'), tenant_id: id, semana: z.string().regex(/^\d{4}-W\d{2}$/), revisao: id }),
+  z.object({ tipo: z.literal('encerrar_post'), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.literal('gerar_carrossel'), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.literal('gerar_propostas'), tenant_id: id, id, revisao: id }),
   z.object({ tipo: z.enum(['transcrever', 'classificar_ideia']), tenant_id: id, id, revisao: id }),
@@ -24,7 +26,7 @@ const jobSchema = z.union([
 const queueName = 'marketing';
 
 function jobId(tarefa: TarefaFila): string {
-  const alvo = tarefa.tipo === 'enviar_resumo_semana' ? tarefa.semana : tarefa.id;
+  const alvo = 'semana' in tarefa ? tarefa.semana : tarefa.id;
   const partes = [tarefa.tipo, tarefa.tenant_id, alvo, tarefa.revisao];
   if ('tentativa' in tarefa && tarefa.tentativa) partes.push(tarefa.tentativa);
   return partes.join('-');
@@ -92,12 +94,15 @@ export function criarFila(opcoes: {
   arte?: { render: ReturnType<typeof criarRenderArte>; telegram: Pick<Telegram, 'enviarAlbum' | 'enviarDecisoes' | 'oferecerPublicacao'> };
   publicador?: ReturnType<typeof criarPublicador>;
   atrasoMs?: number;
+  agora?: () => Date;
   erro?: (mensagem: string) => void;
 }) {
   const service = new ProcessamentoService(opcoes.pool);
   const propostas = new PropostaService(opcoes.pool);
   const carrosseis = new CarrosselService(opcoes.pool);
   const publicacoes = new PublicacaoService(opcoes.pool);
+  const agora = opcoes.agora ?? (() => new Date());
+  const agendas = new AgendaService(opcoes.pool, agora);
   const atraso = opcoes.atrasoMs ?? 2000;
   const defaults = {
     attempts: 3, backoff: { type: 'exponential', delay: atraso },
@@ -178,7 +183,8 @@ export function criarFila(opcoes: {
         await arte.telegram.enviarAlbum(destino.chat, imagens);
         if (!(await carrosseis.confirmarEnvio(context, tarefa, destino.id, 1))) return;
       }
-      const titulo = 'Arte da ideia #' + tarefa.id + ' · versão ' + tarefa.revisao;
+      const titulo = 'Arte da ideia #' + tarefa.id + ' · versão ' + tarefa.revisao +
+        (item.quando ? '\nSe você aprovar, sai ' + item.quando + '.' : '');
       await arte.telegram.enviarDecisoes(destino.chat, titulo + '\n\n' + item.roteiro.legenda, tarefa.id, tarefa.revisao);
       if (!(await carrosseis.confirmarEnvio(context, tarefa, destino.id, 2))) return;
     }
@@ -211,7 +217,30 @@ export function criarFila(opcoes: {
     }
   }
 
+  async function avisarAprovadores(context: TenantContext, mandar: (chat: string) => Promise<void>) {
+    const chats = await service.chats(context, true);
+    const envios = await Promise.allSettled(chats.map(mandar));
+    if (chats.length && envios.every(({ status }) => status === 'rejected')) throw new Error('Falha ao avisar os aprovadores');
+  }
+
+  async function processarAgenda(tarefa: TarefaAgenda, context: TenantContext) {
+    if (tarefa.tipo === 'avisar_agenda') {
+      const texto = await agendas.aviso(context, tarefa.semana);
+      if (!texto) return;
+      await avisarAprovadores(context, (chat) => opcoes.canal.enviar(chat, texto));
+      await agendas.confirmarAviso(context, tarefa.semana);
+      return;
+    }
+    const passou = await agendas.passou(context, tarefa.id);
+    if (!passou) return;
+    const { texto, ideia, versao } = passou;
+    await avisarAprovadores(context, (chat) => versao && opcoes.arte
+      ? opcoes.arte.telegram.oferecerPublicacao(chat, texto, ideia, versao) : opcoes.canal.enviar(chat, texto));
+    await agendas.encerrar(context, tarefa.id);
+  }
+
   async function processar(tarefa: TarefaFila, context: TenantContext) {
+    if (tarefa.tipo === 'avisar_agenda' || tarefa.tipo === 'encerrar_post') return processarAgenda(tarefa, context);
     if (tarefa.tipo === 'publicar_arte') return processarPublicacao(tarefa, context);
     if (tarefa.tipo === 'gerar_carrossel') return processarCarrossel(tarefa, context);
     if (tarefa.tipo === 'gerar_propostas') return processarPropostas(tarefa, context);
@@ -284,7 +313,7 @@ export function criarFila(opcoes: {
       if (!(await service.ativo(context))) return;
       if (dados.tipo === 'notificar_falha') {
         const tarefa = dados.tarefa;
-        const alvo = tarefa.tipo === 'enviar_resumo_semana' ? tarefa.semana : 'ideia #' + tarefa.id;
+        const alvo = 'semana' in tarefa ? tarefa.semana : 'ideia #' + tarefa.id;
         try {
           if (tarefa.tipo === 'publicar_arte') await avisarFalhaNaPublicacao(tarefa, context);
           else await enviar(tarefa, ['Falha no processamento de ' + alvo + ' (' + tarefa.tipo + ').'], true);
@@ -297,17 +326,20 @@ export function criarFila(opcoes: {
         const permanente = error instanceof UnrecoverableError || error instanceof LimiteIdeiasAtingido ||
           (error instanceof FalhaInstagram && error.permanente);
         const final = permanente || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-        if (final && await service.ativo(context)) {
+        if (final && (dados.tipo === 'avisar_agenda' || dados.tipo === 'encerrar_post')) {
+          // O que falhou foi o próprio aviso. O post cuja hora passou é encerrado assim mesmo.
+          if (dados.tipo === 'encerrar_post' && await service.ativo(context)) await agendas.encerrar(context, dados.id);
+        } else if (final && await service.ativo(context)) {
           // O aviso da publicação lê o motivo gravado, por isso o estado vem antes dele.
           if (dados.tipo === 'publicar_arte') {
-            await publicacoes.falhar(context, dados, error instanceof FalhaInstagram ? error.motivo : 'instagram');
+            await publicacoes.falhar(context, dados, error instanceof FalhaInstagram ? error.motivo : 'instagram', agora());
           }
           await queue.add('notificar_falha', { tipo: 'notificar_falha', tenant_id: dados.tenant_id, tarefa: dados }, {
             jobId: 'aviso-' + jobId(dados), removeOnComplete: { age: 86_400 }
           });
           if (dados.tipo === 'gerar_carrossel') await carrosseis.finalizar(context, dados, true);
           else if (dados.tipo === 'gerar_propostas') await propostas.finalizar(context, dados, true);
-          else if (dados.tipo !== 'publicar_arte') await service.finalizar(context, dados, true);
+          else if (dados.tipo !== 'publicar_arte' && dados.tipo !== 'avisar_agenda' && dados.tipo !== 'encerrar_post') await service.finalizar(context, dados, true);
         }
         if (error instanceof FalhaInstagram) reportar(error.message);
         const mensagem = 'Falha no processamento ' + dados.tipo;
@@ -334,6 +366,10 @@ export function criarFila(opcoes: {
         if (opcoes.somenteArteDaIdeia === undefined) {
           tarefas.push(...await service.pendentes(context));
           if (opcoes.provedores.gerarOpcoes) tarefas.push(...await propostas.pendentes(context));
+        }
+        if (opcoes.arte && opcoes.somenteArteDaIdeia === undefined) {
+          // Um problema na agenda não pode parar as outras tarefas do cliente.
+          try { tarefas.push(...await agendas.rodar(context)); } catch { reportar('Falha ao conferir a agenda'); }
         }
         if (opcoes.arte && opcoes.somenteArteDaIdeia === undefined) tarefas.push(...await publicacoes.pendentes(context));
         if (opcoes.arte) tarefas.push(...await carrosseis.pendentes(context, opcoes.somenteArteDaIdeia));

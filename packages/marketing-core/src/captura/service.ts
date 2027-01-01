@@ -1,4 +1,5 @@
-import type { AcaoCarrossel, CarrosselService } from '../editorial/carrossel.js';
+import type { AcaoCarrossel, CarrosselService, ResultadoDecisao } from '../editorial/carrossel.js';
+import type { AgendaService } from '../editorial/agenda.js';
 import type { PublicacaoService } from '../editorial/publicacao.js';
 import type { PropostaService } from '../editorial/propostas.js';
 import { IdeiaService } from '../editorial/ideias.js';
@@ -50,7 +51,8 @@ export class CapturaService {
     private readonly propostas?: PropostaService,
     private readonly carrosseis?: CarrosselService,
     private readonly publicacoes?: PublicacaoService,
-    private readonly semanas?: SemanaService
+    private readonly semanas?: SemanaService,
+    private readonly agenda?: AgendaService
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -70,7 +72,8 @@ export class CapturaService {
     const id = numeroPositivo(identificador);
     const revisao = numeroPositivo(versao);
     const publicar = operacao === 'publicar' && this.publicacoes;
-    if (!this.carrosseis || grupo !== 'arte' || (!acao && !publicar) || !id || !revisao || extras.length) {
+    const agendar = operacao === 'agendar' && this.agenda;
+    if (!this.carrosseis || grupo !== 'arte' || (!acao && !publicar && !agendar) || !id || !revisao || extras.length) {
       await canal.responderClique(clique.id, 'Ação indisponível.');
       return;
     }
@@ -79,22 +82,23 @@ export class CapturaService {
       await canal.responderClique(clique.id, 'Vincule este chat para decidir.');
       return;
     }
-    const resultado = publicar ? { ...await publicar.solicitar(vinculo, { id, revisao }), pedirAjuste: false, aprovada: false }
-      : await this.carrosseis.decidir(vinculo, { id, revisao }, acao!);
+    const ref = { id, revisao };
+    const resultado: ResultadoDecisao = publicar ? await publicar.solicitar(vinculo, ref)
+      : agendar ? await agendar.agendar(vinculo, ref) : await this.carrosseis.decidir(vinculo, ref, acao!);
     await canal.responderClique(clique.id, resultado.mensagem).catch(() => undefined);
     if (resultado.retirar && canal.atualizarDecisao) {
       await canal.atualizarDecisao(clique.chat, clique.mensagemId, resultado.mensagem, clique.mensagemTexto).catch(() => undefined);
     }
     // Sem Instagram ligado, a aprovação termina aqui. Se a oferta se perder, /publicar ID a mostra de novo.
-    if (resultado.aprovada) await this.oferecerPublicacao(canal, vinculo, clique.chat, id).catch(() => undefined);
+    if (resultado.aprovada && !resultado.agendada) await this.oferecerPublicacao(canal, vinculo, clique.chat, id).catch(() => undefined);
     if (resultado.pedirAjuste) {
-      const ref = id + '-' + revisao;
-      const pedido = 'Ajuste da arte ' + ref + '\nResponda a esta mensagem com a mudança desejada.';
+      const numero = id + '-' + revisao;
+      const pedido = 'Ajuste da arte ' + numero + '\nResponda a esta mensagem com a mudança desejada.';
       try {
         if (!canal.pedirResposta) throw new Error('Resposta forçada indisponível');
         await canal.pedirResposta(clique.chat, pedido);
       } catch {
-        await canal.enviar(clique.chat, 'Envie /ajuste ' + ref + ' seguido da alteração desejada.');
+        await canal.enviar(clique.chat, 'Envie /ajuste ' + numero + ' seguido da alteração desejada.');
       }
     }
   }
@@ -103,7 +107,7 @@ export class CapturaService {
     if (!this.publicacoes || !canal.oferecerPublicacao) return 'Publicação indisponível.';
     const { mensagem, versao } = await this.publicacoes.oferecer(vinculo, id);
     if (versao === undefined) return mensagem;
-    await canal.oferecerPublicacao(chat, mensagem, id, versao);
+    await canal.oferecerPublicacao(chat, mensagem, id, versao, await this.agenda?.diaLivre(vinculo.context, id));
     return undefined;
   }
 
@@ -179,6 +183,12 @@ export class CapturaService {
         return this.propostas.aprovar(vinculo, id, revisao, escolha);
       }
     }
+    if (comando === '/agenda' && this.agenda) return this.agenda.mostrar(vinculo.context);
+    if (comando === '/tirar' && this.agenda) {
+      const id = numeroPositivo(argumentos[0]);
+      if (!id || argumentos.length !== 1) return 'Use /tirar ID. Veja o número em /agenda.';
+      return this.agenda.tirar(vinculo, id);
+    }
     if (comando === '/semana' && this.semanas) {
       const temas = await this.semanas.temasAtuais(vinculo.context);
       return temas.length ? temas.map(mostrarTema).join('\n\n') : 'Não há tema no calendário para esta semana nem para a próxima.';
@@ -197,7 +207,7 @@ export class CapturaService {
         ...(tema.conferir ? ['Confira antes de publicar: ' + tema.conferir] : [])].join('\n');
     }
     if (comando && comando !== '/urgente') {
-      const daSemana = this.semanas ? '/semana, /tema NÚMERO, ' : '';
+      const daSemana = (this.agenda ? '/agenda, /tirar ID, ' : '') + (this.semanas ? '/semana, /tema NÚMERO, ' : '');
       if (this.carrosseis) return 'Comandos: ' + daSemana + '/ideias, /gerar ID, /arte ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
       if (this.propostas && canal.nome === 'telegram') {
         return 'Comandos disponíveis: ' + daSemana + '/ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';

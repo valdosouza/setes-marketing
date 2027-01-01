@@ -9,6 +9,7 @@ import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { gravarDecisao, gravarUso, type Consumo } from './uso.js';
 import { motivoDaRecusa } from './recusa.js';
+import { descreverQuando, marcarSaida, postMarcadoDaIdeia, soltarPost } from './vaga.js';
 
 const textoSlide = z.string().trim().min(1).max(100)
   .refine(texto => texto.split(/\s+/u).length <= 8 && !/[\p{Extended_Pictographic}\r\n]/u.test(texto));
@@ -57,6 +58,11 @@ export type FiguraCapa = (typeof figurasCapa)[number];
 export type SlideConteudo = z.infer<typeof slideSchema>;
 export type ImagensCarrossel = z.infer<typeof imagensSchema>;
 export type TarefaCarrossel = { tipo: 'gerar_carrossel'; tenant_id: number; id: number; revisao: number };
+export type ResultadoDecisao = {
+  mensagem: string; retirar: boolean; pedirAjuste?: boolean; aprovada?: boolean;
+  /** A aprovação já marcou o dia e a hora de sair. */
+  agendada?: boolean;
+};
 export type AcaoCarrossel = 'aprovar' | 'ajustar' | 'descartar';
 export type PedidoCarrossel = {
   ideia: string; voz: string; pilar: string; serie: string; palavra: string; ajuste: string | null; anterior: RoteiroCarrossel | null;
@@ -86,7 +92,8 @@ export async function fonte(db: TenantScopedRepository, id: number): Promise<Fon
 export function hashFonte(item: Fonte) {
   return createHash('sha256').update(JSON.stringify([item.content, item.transcription, item.summary, item.pillar, item.suggested_series])).digest('hex');
 }
-function editorial(config: TenantConfig, item: Fonte) {
+/** Série, pilar e palavra de direct da arte. Nada quando o assunto não tem série de carrossel. */
+export function serieDaArte(config: TenantConfig, item: Pick<Fonte, 'pillar' | 'suggested_series'>) {
   const series = config.series.filter(s => s.pilar_id === item.pillar && s.formato === 'carrossel');
   const serie = series.find(s => s.id === item.suggested_series) ?? series[0];
   const palavra = config.arte?.palavras.find(p => p.serie === serie?.id)?.palavra;
@@ -118,7 +125,7 @@ export async function lerVersaoDaArte(db: TenantScopedRepository, id: number) {
   if (!atual) return undefined;
   const { version, source_hash } = atual;
   if (atual.status !== 'aprovada') return { version, source_hash, status: atual.status };
-  return { version, source_hash, status: atual.status, imagens: imagensSchema.parse(atual.images_json),
+  return { version, source_hash, status: atual.status, decisor: atual.tb_channel_link_decider_id, imagens: imagensSchema.parse(atual.images_json),
     legenda: roteiroSchema.parse(atual.script_json).legenda };
 }
 
@@ -146,7 +153,7 @@ function parametros(ref: Referencia) { return { id: ref.id, revisao: ref.revisao
 
 export async function enfileirarCarrossel(db: TenantScopedRepository, id: number, config: TenantConfig) {
   const ideia = await fonte(db, id);
-  if (!ideia || !editorial(config, ideia) || await ultimo(db, id)) return;
+  if (!ideia || !serieDaArte(config, ideia) || await ultimo(db, id)) return;
   await db.execute(
     "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, created_at, updated_at) " +
     "VALUES (:tb_tenant_id, :id, 1, 'pendente', :hash, UTC_TIMESTAMP(), UTC_TIMESTAMP())", { id, hash: hashFonte(ideia) }
@@ -154,7 +161,7 @@ export async function enfileirarCarrossel(db: TenantScopedRepository, id: number
 }
 
 export class CarrosselService {
-  constructor(private readonly pool: MarketingPool) {}
+  constructor(private readonly pool: MarketingPool, private readonly relogio: () => Date = () => new Date()) {}
 
   solicitar(vinculo: VínculoCanal, id: number, daPropostaAprovada = false, perguntaDaArte?: string) {
     return inTenantTransaction(this.pool, vinculo.context, async db => {
@@ -163,7 +170,7 @@ export class CarrosselService {
       if (!ideia) return motivoDaRecusa(db, id);
       const { config } = await lerConfigAtiva(db);
       if (!config.arte) return 'O modelo de arte não está habilitado para este cliente.';
-      const base = editorial(config, ideia);
+      const base = serieDaArte(config, ideia);
       if (!base) return 'Ainda não há uma série de carrossel e palavra de direct para esta ideia.';
       const atual = await ultimo(db, id);
       if (atual && atual.status !== 'falhou' && atual.status !== 'descartada') {
@@ -219,12 +226,14 @@ export class CarrosselService {
           "AND channel = 'telegram' AND role = 'aprovador' AND chat_id IS NOT NULL AND deleted = 'N' ORDER BY id"
         );
         const progresso = progressoSchema.parse(atual.delivery_json) ?? {};
-        return { etapa: 'entregar', roteiro, imagens: imagensSchema.parse(atual.images_json),
+        const marcado = await postMarcadoDaIdeia(db, ref.id);
+        const quando = marcado && descreverQuando(marcado.quando, (await lerConfigAtiva(db)).fuso);
+        return { etapa: 'entregar', quando, roteiro, imagens: imagensSchema.parse(atual.images_json),
           destinos: destinos.map(d => ({ id: d.id, chat: d.chat_id, progresso: progresso[d.id] ?? 0 })) } as const;
       }
       if (roteiro?.slides) return { etapa: 'renderizar', roteiro } as const;
       const { config } = await lerConfigAtiva(db);
-      const base = editorial(config, ideia);
+      const base = serieDaArte(config, ideia);
       if (!base) return { etapa: 'obsoleta' } as const;
       const [anteriores] = await db.execute<RowDataPacket[]>(
         "SELECT script_json FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id " +
@@ -300,8 +309,8 @@ export class CarrosselService {
     });
   }
 
-  decidir(vinculo: VínculoCanal, ref: Referencia, acao: AcaoCarrossel) {
-    return inTenantTransaction(this.pool, vinculo.context, async db => {
+  decidir(vinculo: VínculoCanal, ref: Referencia, acao: AcaoCarrossel): Promise<ResultadoDecisao> {
+    return inTenantTransaction<ResultadoDecisao>(this.pool, vinculo.context, async db => {
       if (!(await podeDecidir(db, vinculo))) return { mensagem: 'Só um aprovador pode decidir.', retirar: false };
       const atual = await ultimo(db, ref.id);
       if (!atual || atual.version !== ref.revisao) return { mensagem: 'Esta versão foi substituída.', retirar: true };
@@ -319,7 +328,21 @@ export class CarrosselService {
       await gravarDecisao(db, { job: acao + '_carrossel', entidade: 'ideia', entidade_id: ref.id,
         dados: { versao: ref.revisao, source_hash: atual.source_hash, vinculo_id: vinculo.id } });
       const mensagem = { aprovar: 'Arte aprovada.', ajustar: 'Ajuste solicitado.', descartar: 'Arte descartada.' }[acao];
-      return { mensagem, retirar: true, pedirAjuste: acao === 'ajustar', aprovada: acao === 'aprovar' };
+      const resposta = { mensagem, retirar: true, pedirAjuste: acao === 'ajustar', aprovada: acao === 'aprovar', agendada: false };
+      const marcado = acao === 'ajustar' ? undefined : await postMarcadoDaIdeia(db, ref.id);
+      if (!marcado) return resposta;
+      if (acao === 'descartar') {
+        await soltarPost(db, marcado);
+        return { ...resposta, mensagem: mensagem + ' O dia ficou livre na agenda.' };
+      }
+      if (marcado.quando <= this.relogio()) {
+        await soltarPost(db, marcado);
+        return { ...resposta, mensagem: mensagem + ' A hora marcada já tinha passado.' };
+      }
+      // Na agenda, a aprovação autoriza a saída no dia. A mensagem da arte avisa isso antes do toque.
+      await marcarSaida(db, marcado, ref.revisao);
+      const quando = descreverQuando(marcado.quando, (await lerConfigAtiva(db)).fuso);
+      return { ...resposta, agendada: true, mensagem: mensagem + ' Sai ' + quando + '. Para tirar, mande /tirar ' + ref.id + '.' };
     });
   }
 

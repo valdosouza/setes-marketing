@@ -18,7 +18,7 @@ const posts: Record<PostStatus, readonly PostStatus[]> = {
   rascunho: ['aguardando_aprovacao', 'descartado'],
   aguardando_aprovacao: ['aprovado', 'rascunho', 'descartado'],
   aprovado: ['agendado', 'rascunho'],
-  agendado: ['publicado', 'falhou', 'rascunho'],
+  agendado: ['publicado', 'falhou', 'rascunho', 'descartado'],
   falhou: ['agendado', 'rascunho', 'descartado'],
   publicado: [],
   descartado: []

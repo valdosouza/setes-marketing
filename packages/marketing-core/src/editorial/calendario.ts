@@ -21,6 +21,7 @@ export function postsCabemNaSemana(posts: Posicao[], agenda: TenantConfig['seman
   return posts.every((post) => encaixar(post, new Set()));
 }
 
+export const diasDaSemana = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
 const diaMs = 86_400_000;
 const semanaMs = 7 * diaMs;
 

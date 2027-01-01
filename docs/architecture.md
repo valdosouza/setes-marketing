@@ -33,6 +33,7 @@ Consulte os manifests e o lockfile para as versões resolvidas. A imagem do Comp
 - **Revisão.** Com a arte habilitada, a fila gera o roteiro com o provedor configurado ou reaproveita uma proposta textual aprovada via `/arte`. O texto aprovado na proposta não muda: a geração só acrescenta a figura e os slides do meio. O Chromium gera cinco PNGs. O bot envia o álbum e depois a legenda com três botões. Ajustar registra a mudança solicitada e abre outra versão. Aprovar e descartar registram a decisão sobre a versão indicada. O caminho de duas opções de texto segue disponível com a arte desabilitada. [Uso no Telegram](../README.md#carrossel-no-telegram).
 
 - **Publicação.** Com o Instagram ligado, a arte aprovada ganha o botão **Publicar agora**. O worker converte os PNGs para JPEG, expõe as imagens por instantes em `/publico/` na captura e publica o carrossel uma vez só. [Uso, ligação da conta e garantias](publicar-instagram.md).
+- **Agenda.** Para o cliente com `agenda` na configuração, o worker monta a semana em `tb_post`, pede a arte de cada dia e cria o pedido de publicação na hora marcada, só para arte aprovada. [Regras](agenda.md).
 
 ## Dados, autenticação e falhas
 
@@ -47,4 +48,4 @@ Consulte os manifests e o lockfile para as versões resolvidas. A imagem do Comp
 
 ## Limites atuais
 
-A aprovação do carrossel registra a decisão editorial na própria versão, e a publicação só aceita a versão `aprovada`. A publicação foi provada com um Instagram simulado. Horário marcado, métricas, Reels e painel são fases futuras. A integração com WhatsApp também está no planejamento. O MCP externo aguarda desenho conforme o [andamento](progress.md).
+A aprovação do carrossel registra a decisão editorial na própria versão, e a publicação só aceita a versão `aprovada`. A publicação foi provada com um Instagram simulado. Métricas, Reels e painel são fases futuras. A integração com WhatsApp também está no planejamento. O MCP externo aguarda desenho conforme o [andamento](progress.md).

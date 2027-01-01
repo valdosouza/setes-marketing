@@ -105,10 +105,10 @@
       {"semana": "2027-W52", "ciclo": "A", "pilar": "fiscal", "tema": "O que esperar de 2028", "gancho": "Comece 2028 sem susto", "pilula": "Planejar o ano com IA", "conferir": "As regras fiscais citadas, na fonte oficial."}
     ],
     "semana_padrao": [
-      { "dia": "segunda", "formatos": ["reel"], "papel": "conhecimento" },
-      { "dia": "terça", "formatos": ["trial_reel"], "papel": "conhecimento" },
+      { "dia": "segunda", "formatos": ["reel", "carrossel"], "papel": "conhecimento" },
+      { "dia": "terça", "formatos": ["trial_reel", "carrossel"], "papel": "conhecimento" },
       { "dia": "quarta", "formatos": ["carrossel"], "papel": "dor" },
-      { "dia": "quinta", "formatos": ["reel"], "papel": "produto" },
+      { "dia": "quinta", "formatos": ["reel", "carrossel"], "papel": "produto" },
       { "dia": "sexta", "formatos": ["carrossel", "reel"], "papel": "prova" }
     ],
     "palavras_chave": [
@@ -134,13 +134,22 @@
       ]
     },
     "horarios": {
-      "montar_semana": { "dia": "quinta", "hora": "09:00" },
+      "montar_semana": { "dia": "sexta", "hora": "09:00" },
       "publicacao": [
         { "dia": "segunda", "hora": "07:45" },
         { "dia": "terça", "hora": "12:15" },
         { "dia": "quarta", "hora": "07:45" },
         { "dia": "quinta", "hora": "07:45" },
         { "dia": "sexta", "hora": "07:45" }
+      ]
+    },
+    "agenda": {
+      "dias": [
+        { "dia": "segunda", "pilares": ["ia"] },
+        { "dia": "terça", "pilares": ["produto", "bastidores"] },
+        { "dia": "quarta", "pilares": ["ia"] },
+        { "dia": "quinta", "pilares": ["fiscal"] },
+        { "dia": "sexta", "pilares": ["ia"] }
       ]
     },
     "limites": {

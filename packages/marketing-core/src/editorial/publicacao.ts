@@ -45,6 +45,31 @@ async function ler(db: TenantScopedRepository, ref: Referencia): Promise<Linha |
   return rows[0];
 }
 
+async function gravarPedido(
+  db: TenantScopedRepository, ref: Referencia, tentativa: number, autor: number, dados: Record<string, unknown>
+): Promise<void> {
+  await db.execute(
+    `INSERT INTO tb_idea_carousel_publication
+      (tb_tenant_id, tb_idea_carousel_idea_id, tb_idea_carousel_version, attempt, tb_channel_link_requester_id, created_at, updated_at)
+      VALUES (:tb_tenant_id, :id, :revisao, :tentativa, :autor, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+      ON DUPLICATE KEY UPDATE attempt = :tentativa, status = 'pendente', failure = NULL,
+        tb_channel_link_requester_id = :autor, updated_at = UTC_TIMESTAMP()`,
+    { ...referencia(ref), tentativa, autor }
+  );
+  await gravarDecisao(db, { job: 'publicar_arte', entidade: 'ideia', entidade_id: ref.id,
+    dados: { versao: ref.revisao, tentativa, vinculo_id: autor, ...dados } });
+}
+
+/** Pedido criado pela agenda na hora marcada, em nome de quem aprovou a arte. Repetir não cria outro. */
+export async function enfileirarPublicacao(db: TenantScopedRepository, id: number): Promise<void> {
+  const arte = await lerVersaoDaArte(db, id);
+  if (arte?.status !== 'aprovada' || !arte.decisor) return;
+  const ref = { id, revisao: arte.version };
+  const atual = await ler(db, ref);
+  if (atual && atual.status !== 'falhou') return;
+  await gravarPedido(db, ref, (atual?.attempt ?? 0) + 1, arte.decisor, { agenda: true, source_hash: arte.source_hash });
+}
+
 const jaPublicada = (id: number, link: string | null) =>
   'A arte da ideia #' + id + ' já foi publicada.' + (link ? ' ' + link : '');
 
@@ -82,16 +107,7 @@ export class PublicacaoService {
       }
       if (!(await instagramLigado(db))) return { mensagem: 'O Instagram não está ligado a este cliente.', retirar: false };
       const tentativa = (atual?.attempt ?? 0) + 1;
-      await db.execute(
-        `INSERT INTO tb_idea_carousel_publication
-          (tb_tenant_id, tb_idea_carousel_idea_id, tb_idea_carousel_version, attempt, tb_channel_link_requester_id, created_at, updated_at)
-          VALUES (:tb_tenant_id, :id, :revisao, :tentativa, :autor, UTC_TIMESTAMP(), UTC_TIMESTAMP())
-          ON DUPLICATE KEY UPDATE attempt = :tentativa, status = 'pendente', failure = NULL,
-            tb_channel_link_requester_id = :autor, updated_at = UTC_TIMESTAMP()`,
-        { ...referencia(ref), tentativa, autor: vinculo.id }
-      );
-      await gravarDecisao(db, { job: 'publicar_arte', entidade: 'ideia', entidade_id: ref.id,
-        dados: { versao: ref.revisao, tentativa, source_hash: arte.source_hash, vinculo_id: vinculo.id } });
+      await gravarPedido(db, ref, tentativa, vinculo.id, { source_hash: arte.source_hash });
       return { mensagem: 'Publicação solicitada. Aviso aqui quando terminar.', retirar: true };
     });
   }
@@ -159,13 +175,20 @@ export class PublicacaoService {
   }
 
   /** Devolve falso quando o post já saiu: a falha foi só no aviso. */
-  falhar(context: TenantContext, tarefa: Alvo, motivo: MotivoFalha): Promise<boolean> {
+  falhar(context: TenantContext, tarefa: Alvo, motivo: MotivoFalha, agora = new Date()): Promise<boolean> {
     return inTenantTransaction(this.pool, context, async (db) => {
       const [result] = await db.execute<ResultSetHeader>(
         "UPDATE tb_idea_carousel_publication SET status = 'falhou', failure = :motivo, updated_at = UTC_TIMESTAMP() WHERE " +
         daTentativa + " AND status = 'pendente'", { ...alvo(tarefa), motivo }
       );
-      return result.affectedRows === 1;
+      if (result.affectedRows !== 1) return false;
+      // Passada a hora marcada, a agenda não insiste: quem decide repetir é o aprovador.
+      await db.execute(
+        "UPDATE tb_post SET status = 'falhou', updated_at = UTC_TIMESTAMP() WHERE tb_tenant_id = :tb_tenant_id " +
+        'AND tb_idea_carousel_idea_id = :id AND tb_idea_carousel_version = :revisao ' +
+        "AND status = 'agendado' AND scheduled_at <= :agora AND deleted = 'N'", { ...referencia(tarefa), agora }
+      );
+      return true;
     });
   }
 
