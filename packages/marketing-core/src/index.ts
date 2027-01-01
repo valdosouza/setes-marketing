@@ -29,7 +29,7 @@ export {
   type TenantSeed
 } from './db/seed.js';
 export { TenantAdminService } from './tenant/admin.js';
-export { ConexaoService, type ConexaoInstagram, type DadosConexao } from './tenant/conexao.js';
+export { ConexaoService, type DadosConexao } from './tenant/conexao.js';
 export { TenantScopedRepository } from './db/scoped.js';
 export { encryptCredential, decryptCredential } from './crypto.js';
 export { ConfigService, type ConfigAtiva } from './config/service.js';

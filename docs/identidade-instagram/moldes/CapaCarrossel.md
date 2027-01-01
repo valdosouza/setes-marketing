@@ -6,7 +6,7 @@ Primeiro slide do carrossel, 1080×1350, no tema `marinho`: o selo da série no 
 
 - O gancho usa o estilo `gancho` e fica ancorado embaixo; quebre em no máximo 4 linhas.
 - Destaque (`.destaque`) em um trecho só, de preferência o fim da frase: "Contagem de estoque **sem planilha**".
-- Rodapé com o símbolo, `@setes` e "arrasta →". A capa não leva número de página.
+- Rodapé com o símbolo, `@webmastersetes` e "arrasta →". A capa não leva número de página.
 - Sem foto e sem tela na capa: ela é só texto.
 
 ```html
@@ -18,7 +18,7 @@ Primeiro slide do carrossel, 1080×1350, no tema `marinho`: o selo da série no 
   </div>
   <footer class="arte__rodape">
     <img src="setes-simbolo.png" alt="">
-    <span class="apoio">@setes</span>
+    <span class="apoio">@webmastersetes</span>
     <span class="apoio arte__segue">arrasta →</span>
   </footer>
 </article>

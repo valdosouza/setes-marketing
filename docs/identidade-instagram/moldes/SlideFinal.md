@@ -6,7 +6,7 @@
 
 - Uma chamada só. Não some "siga", "salve" e "comente" à palavra-chave.
 - A palavra-chave vai em `palavra-chave`, na cor do pilar, em maiúsculas, sozinha na linha.
-- A assinatura é fixa: marca completa sobre o cartão branco, "Valdo, da Setes" e "@setes".
+- A assinatura é fixa: marca completa sobre o cartão branco, "Valdo, da Setes" e "@webmastersetes".
 - Use a classe `arte--sem-rodape`: aqui a marca completa substitui a faixa do rodapé, e não há "arrasta →".
 
 ```html
@@ -19,7 +19,7 @@
     <p class="palavra-chave arte__chave">DEMO</p>
     <div class="arte__assinatura">
       <div class="marca-cartao"><img src="setes-marca.png" alt="Setes gestão computacional"></div>
-      <div><p class="apoio">Valdo, da Setes</p><p class="apoio">@setes</p></div>
+      <div><p class="apoio">Valdo, da Setes</p><p class="apoio">@webmastersetes</p></div>
     </div>
   </div>
 </article>

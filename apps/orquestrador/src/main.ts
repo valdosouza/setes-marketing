@@ -9,7 +9,7 @@ import {
   ProcessamentoService
 } from '@setes/marketing-core';
 import { criarFila } from './fila.js';
-import { criarPublicador, renovarAutorizacoes } from './publicador.js';
+import { criarPublicador, conferirAutorizacoes } from './publicador.js';
 import { abrirSaude } from './saude.js';
 import { criarProvedores, modeloOpenaiSchema } from './provedores.js';
 import { configurarClassificador, configurarGerador } from './classificador-config.js';
@@ -75,12 +75,12 @@ async function main() {
         .finally(() => { emAndamento = undefined; });
     };
     const timer = setInterval(disparar, 2000);
-    const renovar = () => {
+    const conferirInstagram = () => {
       if (!conexoes || ideiaLocal !== undefined) return;
-      void renovarAutorizacoes({ clientes: new ProcessamentoService(pool), conexoes, canal: telegram })
+      void conferirAutorizacoes({ clientes: new ProcessamentoService(pool), conexoes, canal: telegram })
         .catch(() => { console.error('Falha ao conferir as autorizações do Instagram'); });
     };
-    const timerRenovacao = setInterval(renovar, 6 * 60 * 60 * 1000);
+    const timerAutorizacao = setInterval(conferirInstagram, 6 * 60 * 60 * 1000);
     const saude = ideiaLocal === undefined ? abrirSaude(config.ORQUESTRADOR_PORT, criarSaude({
       fila: () => ativa.respondendo(),
       // A rodada a cada 2 s passa pelo MySQL. Sem uma completa em 30 s, as ideias não estão sendo processadas.
@@ -91,7 +91,7 @@ async function main() {
       if (fechando) return;
       fechando = true;
       clearInterval(timer);
-      clearInterval(timerRenovacao);
+      clearInterval(timerAutorizacao);
       saude?.fechar();
       void Promise.resolve(emAndamento).then(() => ativa.fechar()).finally(() => pool.end())
         .catch(() => { process.exitCode = 1; });
@@ -99,7 +99,7 @@ async function main() {
     process.once('SIGINT', fechar);
     process.once('SIGTERM', fechar);
     disparar();
-    renovar();
+    conferirInstagram();
     const modeloClassificador = classificador.provedor === 'openai' ? config.OPENAI_MODEL : classificador.modelo;
     const modeloGerador = geradorClaude?.modelo ?? config.OPENAI_MODEL;
     console.log('Orquestrador iniciado. Classificador: ' + modeloClassificador + '. Geração: ' + modeloGerador + '.');

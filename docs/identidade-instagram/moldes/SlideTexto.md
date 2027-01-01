@@ -19,7 +19,7 @@ Slide de conteúdo do carrossel, 1080×1350, no tema `claro`: uma ideia, com tí
   </div>
   <footer class="arte__rodape">
     <img src="setes-simbolo.png" alt="">
-    <span class="apoio">@setes</span>
+    <span class="apoio">@webmastersetes</span>
     <span class="apoio arte__pagina">2/6</span>
     <span class="apoio arte__segue">arrasta →</span>
   </footer>

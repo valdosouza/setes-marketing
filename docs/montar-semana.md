@@ -70,7 +70,7 @@ Guarde o token localmente. Para revogá-lo, use
 > Monte a semana {semana} com o setes-ideias-mcp. Leia primeiro o plano
 > editorial com plan_get e o calendário com calendar_get_week.
 > Use as ideias candidatas e preserve os rascunhos existentes. Crie os
-> rascunhos que faltam para o perfil único @setes e marque a semana como pronta
+> rascunhos que faltam para o perfil único @webmastersetes e marque a semana como pronta
 > para revisão humana quando todas as posições do plano estiverem preenchidas.
 
 Substitua `{semana}` por uma semana ISO, como `2026-W49`. No Claude, você também

@@ -6,8 +6,6 @@ import type {
   CanalMensagem, ConexaoService, PedidoPublicacao, PostPublicado, ProcessamentoService, TenantContext
 } from '@setes/marketing-core';
 
-const dia = 24 * 60 * 60 * 1000;
-
 /** Publica o carrossel uma vez só: antes de repetir qualquer coisa, pergunta ao Instagram se o envio anterior já saiu. */
 export function criarPublicador(opcoes: {
   conexoes: ConexaoService;
@@ -86,29 +84,27 @@ export function criarPublicador(opcoes: {
   };
 }
 
-/** Renova as autorizações que vencem em até 30 dias. Roda no início e a cada seis horas. */
-export async function renovarAutorizacoes(opcoes: {
+/** Confere se a Meta ainda aceita cada autorização, para avisar antes da próxima publicação. Roda no início e a cada seis horas. */
+export async function conferirAutorizacoes(opcoes: {
   clientes: Pick<ProcessamentoService, 'clientesAtivos' | 'chats'>; conexoes: ConexaoService;
   canal: Pick<CanalMensagem, 'enviar'>; requisitar?: typeof fetch; erro?: (mensagem: string) => void;
 }): Promise<void> {
   for (const context of await opcoes.clientes.clientesAtivos()) {
     try {
       const conexao = await opcoes.conexoes.obter(context);
-      const agora = Date.now();
-      if (!conexao || conexao.expiraEm.getTime() - agora > 30 * dia || agora - conexao.atualizadaEm.getTime() < dia) continue;
-      try {
-        const nova = await new Instagram(conexao.token, opcoes.requisitar).renovar();
-        await opcoes.conexoes.salvar(context, { ...nova, conta: conexao.conta });
-      } catch (error) {
-        if (!(error instanceof FalhaInstagram) || error.codigo !== 190) throw error;
-        await opcoes.conexoes.invalidar(context);
-        for (const chat of await opcoes.clientes.chats(context, true)) {
-          await opcoes.canal.enviar(chat, 'A autorização do Instagram venceu. Para voltar a publicar, ela precisa ser refeita.');
-        }
+      if (!conexao) continue;
+      const contas = await new Instagram(conexao.token, opcoes.requisitar).contas().catch((error: unknown) => {
+        if (error instanceof FalhaInstagram && error.codigo === 190) return [];
+        throw error;
+      });
+      if (contas.some(({ conta }) => conta === conexao.conta)) continue;
+      await opcoes.conexoes.invalidar(context);
+      for (const chat of await opcoes.clientes.chats(context, true)) {
+        await opcoes.canal.enviar(chat, 'A autorização do Instagram não vale mais. Para voltar a publicar, ela precisa ser refeita.');
       }
     } catch {
       (opcoes.erro ?? ((mensagem: string) => console.error(mensagem)))(
-        'Falha ao renovar a autorização do Instagram (cliente ' + context.tenantId + '). Nova tentativa em seis horas.');
+        'Falha ao conferir a autorização do Instagram (cliente ' + context.tenantId + '). Nova tentativa em seis horas.');
     }
   }
 }

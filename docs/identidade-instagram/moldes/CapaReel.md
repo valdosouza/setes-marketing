@@ -1,6 +1,6 @@
 # Capa de Reel
 
-Capa de Reel, 1080×1920, no tema `marinho`: selo, gancho, barra e a linha com o símbolo e `@setes`, tudo dentro da área central de 1080×1350 que aparece no grid do perfil.
+Capa de Reel, 1080×1920, no tema `marinho`: selo, gancho, barra e a linha com o símbolo e `@webmastersetes`, tudo dentro da área central de 1080×1350 que aparece no grid do perfil.
 
 **Quem monta fornece:** a série (texto do selo e `data-pilar`), o gancho de até 8 palavras e o trecho em destaque.
 
@@ -18,7 +18,7 @@ Capa de Reel, 1080×1920, no tema `marinho`: selo, gancho, barra e a linha com o
     <div class="barra"></div>
     <div class="arte__marca-linha">
       <img src="setes-simbolo.png" alt="">
-      <span class="apoio">@setes</span>
+      <span class="apoio">@webmastersetes</span>
     </div>
   </div>
 </article>

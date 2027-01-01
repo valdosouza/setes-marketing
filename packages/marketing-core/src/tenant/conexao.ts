@@ -8,10 +8,9 @@ import type { TenantContext } from './context.js';
 const provedor = 'instagram';
 const filtro = "tb_tenant_id = :tb_tenant_id AND provider = 'instagram' AND deleted = 'N'";
 const dadosSchema = z.object({
-  token: z.string().min(20).max(2000).regex(/^\S+$/), conta: z.string().regex(/^\d{1,40}$/), expiraEm: z.date()
+  token: z.string().min(20).max(4000).regex(/^\S+$/), conta: z.string().regex(/^\d{1,40}$/)
 });
 export type DadosConexao = z.infer<typeof dadosSchema>;
-export type ConexaoInstagram = DadosConexao & { atualizadaEm: Date };
 
 export async function instagramLigado(db: TenantScopedRepository): Promise<boolean> {
   const [rows] = await db.execute<RowDataPacket[]>('SELECT id FROM tb_connection WHERE ' + filtro + " AND status = 'ativa'");
@@ -29,23 +28,21 @@ export class ConexaoService {
       const id = await db.nextId('tb_connection');
       await db.execute(
         `INSERT INTO tb_connection (tb_tenant_id, id, provider, external_account, credential_enc, expires_at, status, created_at, updated_at)
-          VALUES (:tb_tenant_id, :id, 'instagram', :conta, :credencial, :expira, 'ativa', UTC_TIMESTAMP(), UTC_TIMESTAMP())
-          ON DUPLICATE KEY UPDATE external_account = :conta, credential_enc = :credencial, expires_at = :expira,
+          VALUES (:tb_tenant_id, :id, 'instagram', :conta, :credencial, NULL, 'ativa', UTC_TIMESTAMP(), UTC_TIMESTAMP())
+          ON DUPLICATE KEY UPDATE external_account = :conta, credential_enc = :credencial, expires_at = NULL,
             status = 'ativa', deleted = 'N', updated_at = UTC_TIMESTAMP()`,
-        { id, conta: dados.conta, credencial, expira: dados.expiraEm }
+        { id, conta: dados.conta, credencial }
       );
     });
   }
 
-  async obter(context: TenantContext): Promise<ConexaoInstagram | undefined> {
+  async obter(context: TenantContext): Promise<DadosConexao | undefined> {
     const db = new TenantScopedRepository(this.pool, context);
-    const [rows] = await db.execute<(RowDataPacket & {
-      external_account: string; credential_enc: Buffer; expires_at: Date; updated_at: Date;
-    })[]>('SELECT external_account, credential_enc, expires_at, updated_at FROM tb_connection WHERE ' + filtro + " AND status = 'ativa'");
+    const [rows] = await db.execute<(RowDataPacket & { external_account: string; credential_enc: Buffer })[]>(
+      'SELECT external_account, credential_enc FROM tb_connection WHERE ' + filtro + " AND status = 'ativa'");
     const row = rows[0];
     return row && {
-      token: decryptCredential(row.credential_enc, this.chave, context, provedor), conta: row.external_account,
-      expiraEm: row.expires_at, atualizadaEm: row.updated_at
+      token: decryptCredential(row.credential_enc, this.chave, context, provedor), conta: row.external_account
     };
   }
 

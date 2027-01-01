@@ -17,15 +17,15 @@ it('separa os erros do Instagram e não expõe token nem resposta', async () => 
     expect(String(erro)).not.toContain('token-secreto');
   }
   const queda = new Instagram('token-secreto', async () => { throw new Error('https://x/?access_token=token-secreto'); });
-  await expect(queda.perfil()).rejects.toThrow('Falha no Instagram: instagram');
+  await expect(queda.contas()).rejects.toThrow('Falha no Instagram: instagram');
 });
 
-it('lê o perfil nos dois formatos e recusa identificador que perdeu precisão', async () => {
-  const perfil = { user_id: '17841400000000001', username: 'setes' };
-  const esperado = { conta: perfil.user_id, usuario: 'setes' };
-  expect(await new Instagram('t', responder(perfil)).perfil()).toEqual(esperado);
-  expect(await new Instagram('t', responder({ data: [perfil] })).perfil()).toEqual(esperado);
-  await expect(new Instagram('t', responder({ ...perfil, user_id: Number(perfil.user_id) })).perfil()).rejects.toThrow();
+it('lista as contas liberadas e recusa identificador que perdeu precisão', async () => {
+  const id = '17841400000000001';
+  const requisitar = responder({ data: [{ id, username: 'setes' }] });
+  expect(await new Instagram('token-secreto', requisitar).contas()).toEqual([{ conta: id, usuario: 'setes' }]);
+  expect(String(requisitar.mock.calls[0]?.[0])).toBe('https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?fields=id,username');
+  await expect(new Instagram('t', responder({ data: [{ id: Number(id), username: 'setes' }] })).contas()).rejects.toThrow();
   expect(await new Instagram('t', responder({ id: '1', permalink: 'https://outro.exemplo/p/1/' })).link('1')).toBeNull();
 });
 

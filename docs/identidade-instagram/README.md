@@ -14,7 +14,7 @@ Referência visual para a etapa de artes: cores, fontes, medidas, os moldes de c
 
 `tokens.json` e `tokens.css` dizem a mesma coisa: ao mudar um valor, mude nos dois.
 
-Identidade das artes do Instagram da Setes (@setes): carrosséis de 1080×1350 e capas de Reels de 1080×1920. Cada arte é uma página HTML montada com os moldes daqui e exportada em PNG. Quem monta fornece só o texto, a série e, quando houver, uma tela ou um trecho de código.
+Identidade das artes do Instagram da Setes (@webmastersetes): carrosséis de 1080×1350 e capas de Reels de 1080×1920. Cada arte é uma página HTML montada com os moldes daqui e exportada em PNG. Quem monta fornece só o texto, a série e, quando houver, uma tela ou um trecho de código.
 
 ## Voz e conteúdo
 
@@ -88,7 +88,7 @@ Texto de leitura nunca abaixo de 36 px: `corpo` é o piso. `codigo`, `apoio` e `
 
 ## Marca
 
-- **No rodapé vai o símbolo** (o "7" no círculo), com `simbolo-rodape` de 76 px, ao lado de `@setes`.
+- **No rodapé vai o símbolo** (o "7" no círculo), com `simbolo-rodape` de 76 px, ao lado de `@webmastersetes`.
 - **A marca completa** (símbolo, "SETES" e "gestão computacional") só aparece sobre o cartão branco `logo-card`, com cantos `raio-marca`. O texto "gestão computacional" é preto e some em fundo escuro; por isso a marca nunca vai direto sobre o `marinho` nem sobre foto.
 - A marca completa entra uma vez por carrossel, na assinatura do slide final, com `marca-altura` de 136 px.
 - Não recolorir, não esticar, não aplicar sombra nem contorno, não recortar o símbolo de dentro da marca completa: use o arquivo do símbolo.
@@ -98,7 +98,7 @@ Texto de leitura nunca abaixo de 36 px: `corpo` é o piso. `codigo`, `apoio` e `
 
 - `margem-segura` (80 px) em volta de todo o conteúdo.
 - `respiro` (48 px) entre blocos; `respiro-curto` (24 px) entre um título e o texto dele.
-- O rodapé é uma faixa de `faixa-rodape` (132 px) em `footer`, com o símbolo, `@setes`, a página ("2/6") e "arrasta →".
+- O rodapé é uma faixa de `faixa-rodape` (132 px) em `footer`, com o símbolo, `@webmastersetes`, a página ("2/6") e "arrasta →".
 - Cantos: `raio-selo` no selo, `raio-janela` na janela, `raio-marcador` no marcador de checklist, `raio-barra` na barra. Fotos e telas ficam dentro da janela, nunca soltas.
 - Sem degradê, sem sombra, sem ícone decorativo. O único ícone é o visto do checklist.
 
@@ -113,7 +113,7 @@ Texto de leitura nunca abaixo de 36 px: `corpo` é o piso. `codigo`, `apoio` e `
 
 1. **Capa** (`marinho`): selo, gancho, barra. Sem número de página.
 2. **Slides de conteúdo** (`claro`): texto, janela ou checklist, um tipo por slide, numerados ("2/6").
-3. **Final** (`marinho`, sem rodapé): pergunta, palavra-chave de DM e assinatura "Valdo, da Setes · @setes" com a marca completa.
+3. **Final** (`marinho`, sem rodapé): pergunta, palavra-chave de DM e assinatura "Valdo, da Setes · @webmastersetes" com a marca completa.
 
 "arrasta →" aparece do primeiro ao penúltimo slide. O selo da série aparece em todos.
 
@@ -130,7 +130,7 @@ Carregue `tokens.css`, depois `moldes.css`, e as três famílias do Google Fonts
   </div>
   <footer class="arte__rodape">
     <img src="logos/setes-simbolo.png" alt="">
-    <span class="apoio">@setes</span>
+    <span class="apoio">@webmastersetes</span>
     <span class="apoio arte__segue">arrasta →</span>
   </footer>
 </article>

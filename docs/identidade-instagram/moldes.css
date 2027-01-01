@@ -149,7 +149,7 @@
 .marca-cartao img { display: block; height: var(--marca-altura); width: auto; }
 .arte__assinatura p + p { color: var(--ink-body); }
 
-/* Linha de assinatura da capa de Reel: símbolo e @setes dentro da área central */
+/* Linha de assinatura da capa de Reel: símbolo e @webmastersetes dentro da área central */
 .arte__marca-linha { margin-top: var(--respiro); display: flex; align-items: center; gap: var(--respiro-curto); }
 .arte__marca-linha img { width: var(--simbolo-rodape); height: var(--simbolo-rodape); }
 

@@ -27,7 +27,7 @@ Não escreva código ainda.</pre>
   </div>
   <footer class="arte__rodape">
     <img src="setes-simbolo.png" alt="">
-    <span class="apoio">@setes</span>
+    <span class="apoio">@webmastersetes</span>
     <span class="apoio arte__pagina">3/5</span>
     <span class="apoio arte__segue">arrasta →</span>
   </footer>

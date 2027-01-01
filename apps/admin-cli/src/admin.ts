@@ -11,7 +11,7 @@ pnpm admin tenant:config --slug CLIENTE [--arquivo config.json]
 pnpm admin tenant:link-code --slug CLIENTE [--papel aprovador|colaborador]
 pnpm admin tenant:mcp-token --slug CLIENTE [--descricao DESCRIÇÃO]
 pnpm admin tenant:revoke-token --slug CLIENTE --id ID
-pnpm admin tenant:instagram --slug CLIENTE [--se-ausente]
+pnpm admin tenant:instagram --slug CLIENTE [--conta USUARIO] [--se-ausente]
 pnpm admin tenant:suspend --slug CLIENTE
 pnpm admin tenant:export --slug CLIENTE
 pnpm admin tenant:purge --slug CLIENTE`;
@@ -42,7 +42,7 @@ export async function runAdmin(
     'tenant:link-code': { ...slug, papel: string },
     'tenant:mcp-token': { ...slug, descricao: string },
     'tenant:revoke-token': { ...slug, id: string },
-    'tenant:instagram': { ...slug, 'se-ausente': { type: 'boolean' } as const },
+    'tenant:instagram': { ...slug, conta: { type: 'string' } as const, 'se-ausente': { type: 'boolean' } as const },
     'tenant:suspend': slug,
     'tenant:export': slug,
     'tenant:purge': slug
@@ -99,10 +99,16 @@ export async function runAdmin(
         break;
       }
       const token = process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || await lerSegredo('Cole o token do Instagram (não aparece na tela): ');
-      const { conta, usuario } = await new Instagram(token).perfil();
-      // O token gerado no painel da Meta vale 60 dias. O orquestrador renova quando faltam 30.
-      await conexoes.salvar(context, { token, conta, expiraEm: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000) });
-      console.log('Instagram ligado: @' + usuario);
+      const contas = await new Instagram(token).contas();
+      const pedida = typeof values.conta === 'string' ? values.conta.replace(/^@/, '').toLowerCase() : undefined;
+      const escolhidas = contas.filter(({ usuario }) => pedida === undefined || usuario.toLowerCase() === pedida);
+      const escolhida = escolhidas[0];
+      if (!escolhida || escolhidas.length > 1) {
+        throw new Error('O token precisa dar acesso a uma conta do Instagram, ou informe --conta. Contas liberadas: ' +
+          (contas.map(({ usuario }) => '@' + usuario).join(', ') || 'nenhuma'));
+      }
+      await conexoes.salvar(context, { token, conta: escolhida.conta });
+      console.log('Instagram ligado: @' + escolhida.usuario);
       break;
     }
     case 'tenant:suspend':

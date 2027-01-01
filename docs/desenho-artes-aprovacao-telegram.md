@@ -90,7 +90,7 @@ Os limites são os escritos em `docs/identidade-instagram/moldes/*.md` e no `REA
 | `checklist` | `titulo`, `itens` | 3 a 5 itens de até 5 palavras, sem ponto final | `SlideChecklist.md` |
 | todos | qualquer texto de slide | sem emoji; emoji só na legenda | README "Voz e conteúdo" |
 
-No slide final o texto "Mande no direct a palavra" e a assinatura ("Valdo, da Setes", "@setes", a marca no cartão branco) são fixos
+No slide final o texto "Mande no direct a palavra" e a assinatura ("Valdo, da Setes", "@webmastersetes", a marca no cartão branco) são fixos
 do molde: não vêm da IA.
 
 Divergência a corrigir na identidade: `tokens.json` (estilo `codigo`) diz "até 44 caracteres por linha"; o `README.md` e o

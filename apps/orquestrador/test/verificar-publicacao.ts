@@ -11,9 +11,10 @@ import { criarServidor } from '../../captura/src/http.js';
 import { criarImagensPublicas, lerImagemPublica } from '../../captura/src/publico.js';
 import { Telegram } from '../../captura/src/telegram.js';
 import { criarFila } from '../src/fila.js';
-import { criarPublicador, renovarAutorizacoes } from '../src/publicador.js';
+import { conferirAutorizacoes, criarPublicador } from '../src/publicador.js';
 
 const conta = '17841400000000001';
+const token = 'token-original-' + 'x'.repeat(20);
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 type Container = { situacao: string; legenda?: string };
 
@@ -21,16 +22,15 @@ type Container = { situacao: string; legenda?: string };
 function instagramSimulado(buscar: (caminho: string) => Promise<Response>) {
   const containers = new Map<string, Container>();
   const posts: { id: string; caption: string; permalink: string }[] = [];
-  const estado = { erro: 0, perderResposta: false, fora: false, tokens: new Set<string>(), renovacoes: 0, buscadas: [] as string[] };
+  const estado = { erro: 0, perderResposta: false, fora: false, contas: [conta], buscadas: [] as string[] };
   let proximo = 18_000_000_000_000_001n;
   const requisitar: typeof fetch = async (entrada, init) => {
     const url = new URL(String(entrada));
-    expect(url.origin).toBe('https://graph.instagram.com');
-    estado.tokens.add(new Headers(init?.headers).get('authorization') ?? '');
+    expect(url.origin).toBe('https://graph.facebook.com');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + token);
     if (estado.erro) return Response.json({ error: { code: estado.erro, message: 'segredo na resposta' } }, { status: 400 });
-    if (url.pathname === '/refresh_access_token') {
-      estado.renovacoes += 1;
-      return Response.json({ access_token: 'token-renovado-' + 'r'.repeat(20), expires_in: 5_184_000 });
+    if (url.pathname === '/v27.0/me/assigned_instagram_accounts') {
+      return Response.json({ data: estado.contas.map((id) => ({ id, username: 'setes' })) });
     }
     expect(url.search).not.toContain('token');
     const [, versao, alvo, acao] = url.pathname.split('/');
@@ -167,8 +167,7 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
     expect(mensagens.at(-1)).toEqual({ texto: 'O Instagram ainda não está ligado a este cliente.', botao: undefined });
 
     // A autorização fica cifrada no banco e presa ao cliente.
-    const token = 'token-original-' + 'x'.repeat(20);
-    await conexoes.salvar(context, { token, conta, expiraEm: new Date(Date.now() + 50 * 86_400_000) });
+    await conexoes.salvar(context, { token, conta });
     const [cifrada] = await db.execute('SELECT credential_enc FROM tb_connection WHERE tb_tenant_id = :tb_tenant_id');
     expect((cifrada as { credential_enc: Buffer }[])[0]!.credential_enc.includes(token)).toBe(false);
     expect(await conexoes.obter(context)).toMatchObject({ token, conta });
@@ -235,16 +234,14 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
     expect((await linha(quarta))?.failure).toBe('ideia');
     expect(meta.posts).toHaveLength(3);
 
-    // A renovação troca o token perto do vencimento. Token recusado desliga a conexão e avisa uma vez.
+    // A conferência mantém a ligação boa. Token recusado ou conta retirada desliga e avisa uma vez.
     const clientes = { clientesAtivos: async () => [context], chats: () => new ProcessamentoService(pool).chats(context, true) };
-    const renovar = () => renovarAutorizacoes({ clientes, conexoes, canal: telegram, requisitar: meta.requisitar });
-    await renovar();
-    expect(meta.estado.renovacoes).toBe(0);
-    await db.execute('UPDATE tb_connection SET expires_at = UTC_TIMESTAMP() + INTERVAL 20 DAY, ' +
-      'updated_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE tb_tenant_id = :tb_tenant_id');
-    await renovar();
-    expect(meta.estado.renovacoes).toBe(1);
-    expect((await conexoes.obter(context))?.token).toContain('token-renovado-');
+    const conferir = () => conferirAutorizacoes({ clientes, conexoes, canal: telegram, requisitar: meta.requisitar, erro: () => undefined });
+    meta.estado.erro = 2;
+    await conferir();
+    meta.estado.erro = 0;
+    await conferir();
+    expect(await conexoes.obter(context)).toEqual({ token, conta });
     const quinta = await arteEntregue('Quinta.');
     await clicar('arte:aprovar:' + quinta + ':1');
     meta.estado.erro = 190;
@@ -253,12 +250,15 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
     expect((await linha(quinta))?.failure).toBe('autorizacao');
     await vi.waitFor(() => expect(mensagens.at(-1)?.texto).toContain('precisa ser refeita'), { timeout: 5000 });
     expect(await conexoes.obter(context)).toBeUndefined();
-    await conexoes.salvar(context, { token, conta, expiraEm: new Date(Date.now() + 86_400_000) });
-    await db.execute('UPDATE tb_connection SET updated_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE tb_tenant_id = :tb_tenant_id');
-    const antes = mensagens.length;
-    await renovar();
-    await renovar();
-    expect(mensagens.slice(antes).map(({ texto }) => texto)).toEqual([expect.stringContaining('venceu')]);
+    for (const preparar of [() => undefined, () => { meta.estado.erro = 0; meta.estado.contas = ['999']; }]) {
+      preparar();
+      await conexoes.salvar(context, { token, conta });
+      const antes = mensagens.length;
+      await conferir();
+      await conferir();
+      expect(mensagens.slice(antes).map(({ texto }) => texto)).toEqual([expect.stringContaining('não vale mais')]);
+      expect(await conexoes.obter(context)).toBeUndefined();
+    }
     expect(mensagens.some(({ texto }) => texto.includes('segredo'))).toBe(false);
   } finally {
     servidor.closeAllConnections();

@@ -1,16 +1,14 @@
 import { z } from 'zod';
 import type { MotivoFalha } from '@setes/marketing-core';
 
-const raiz = 'https://graph.instagram.com';
-const api = raiz + '/v27.0/';
+// Login unificado: o token é do sistema da empresa, e `/me` não é a conta do Instagram.
+const api = 'https://graph.facebook.com/v27.0/';
 // Os identificadores passam do limite seguro de um número em JavaScript e por isso só são aceitos como texto.
 const identificador = z.string().regex(/^\d{1,40}$/);
 const criado = z.object({ id: identificador });
 const situacao = z.object({ status_code: z.enum(['EXPIRED', 'ERROR', 'FINISHED', 'IN_PROGRESS', 'PUBLISHED']) });
-const perfil = z.object({ user_id: identificador, username: z.string().min(1).max(64) });
-const perfilEmLista = z.object({ data: z.tuple([perfil]).rest(z.unknown()) }).transform(({ data }) => data[0]);
+const contas = z.object({ data: z.array(z.object({ id: identificador, username: z.string().min(1).max(64) })) });
 const post = z.object({ id: identificador, caption: z.string().optional(), permalink: z.string().optional() });
-const renovacao = z.object({ access_token: z.string().min(20).max(2000), expires_in: z.number().int().positive() });
 const erroDaMeta = z.object({ error: z.object({ code: z.number(), error_subcode: z.number().optional() }) });
 const linkDoPost = z.string().max(255).regex(/^https:\/\/www\.instagram\.com\/[\w./-]+$/);
 
@@ -35,9 +33,10 @@ function motivoDoErro(codigo: number): MotivoFalha {
 export class Instagram {
   constructor(private readonly token: string, private readonly requisitar: typeof fetch = fetch) {}
 
-  async perfil(): Promise<{ conta: string; usuario: string }> {
-    const dados = await this.chamar('me?fields=user_id,username', z.union([perfil, perfilEmLista]));
-    return { conta: dados.user_id, usuario: dados.username };
+  /** Contas do Instagram que a empresa liberou para este token. */
+  async contas(): Promise<{ conta: string; usuario: string }[]> {
+    const { data } = await this.chamar('me/assigned_instagram_accounts?fields=id,username', contas);
+    return data.map(({ id, username }) => ({ conta: id, usuario: username }));
   }
 
   async criarImagem(conta: string, url: string): Promise<string> {
@@ -68,16 +67,8 @@ export class Instagram {
     return achado && { midia: achado.id, link: linkDoPost.safeParse(achado.permalink).data ?? null };
   }
 
-  /** A Meta só renova token com mais de 24 horas que ainda não venceu. */
-  async renovar(agora = new Date()): Promise<{ token: string; expiraEm: Date }> {
-    const dados = await this.chamar(
-      raiz + '/refresh_access_token?grant_type=ig_refresh_token&access_token=' + encodeURIComponent(this.token), renovacao
-    );
-    return { token: dados.access_token, expiraEm: new Date(agora.getTime() + dados.expires_in * 1000) };
-  }
-
   private async chamar<S extends z.ZodTypeAny>(caminho: string, formato: S, corpo?: Record<string, unknown>): Promise<z.output<S>> {
-    const resposta = await this.requisitar(caminho.startsWith('https:') ? caminho : api + caminho, {
+    const resposta = await this.requisitar(api + caminho, {
       method: corpo ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(30_000),
       headers: { Authorization: 'Bearer ' + this.token, ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
       ...(corpo ? { body: JSON.stringify(corpo) } : {})

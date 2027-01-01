@@ -47,14 +47,14 @@ export function montarSlides(roteiro: RoteiroCarrossel, simbolo: string, marca: 
     '<article class="arte" data-theme="marinho" data-pilar="' + pilar + '">' +
       '<div class="arte__conteudo">' + selo + '<h1 class="gancho arte__gancho">' + gancho +
       '</h1><div class="barra"></div></div><footer class="arte__rodape"><img alt="" src="' + simbolo +
-      '"><span class="apoio">@setes</span><span class="apoio arte__segue">arrasta →</span></footer></article>',
+      '"><span class="apoio">@webmastersetes</span><span class="apoio arte__segue">arrasta →</span></footer></article>',
     '<article class="arte arte--sem-rodape" data-theme="marinho" data-pilar="' + pilar + '">' +
       '<div class="arte__conteudo">' + selo + '<div class="barra"></div>' +
       '<h2 class="titulo arte__titulo">' + escapar(roteiro.pergunta) + '</h2>' +
       '<p class="corpo arte__corpo">Mande no direct a palavra</p><p class="palavra-chave arte__chave">' +
       escapar(roteiro.palavra) + '</p><div class="arte__assinatura">' +
       '<div class="marca-cartao"><img alt="Setes" src="' + marca + '"></div>' +
-      '<div><p class="apoio">Valdo, da Setes</p><p class="apoio">@setes</p></div></div></div></article>'
+      '<div><p class="apoio">Valdo, da Setes</p><p class="apoio">@webmastersetes</p></div></div></div></article>'
   ] as const;
 }
 
