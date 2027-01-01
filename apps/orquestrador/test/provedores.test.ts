@@ -164,3 +164,34 @@ it('valida a seleção e exige as credenciais e tarifas específicas de Claude a
   expect(() => configurarClassificador({ IA_PROVEDOR: 'outro' })).toThrow(/IA_PROVEDOR/);
   expect(() => configurarClassificador({ ANTHROPIC_API_KEY: 'teste', CLAUDE_MODEL_LEVE: 'outro' })).toThrow(/tarifas/);
 });
+
+it('mantém cada post num assunto só e pede outra versão quando a técnica vaza para o lojista', async () => {
+  const roteiro = { gancho: 'Abra o sistema de casa', legenda: 'Feito a partir do código antigo em Delphi. Peça e mande DEMO no direct' };
+  const requisitar = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ descartado: ['Delphi'], mensagem: 'Acesso de casa', ...roteiro }) } }],
+    usage: { prompt_tokens: 100, completion_tokens: 10 }
+  }));
+  vi.stubGlobal('fetch', requisitar);
+  try {
+    const provedores = criarProvedores({
+      raizMidia: '.', openaiKey: 'teste', whisperUsdMinuto: 0.006,
+      classificador: configurarClassificador({ IA_PROVEDOR: 'openai' })
+    });
+    const pedido = {
+      ideia: 'ERP na web', voz: 'direto', serie: 'Funciona assim', palavra: 'DEMO', ajuste: null, anterior: null, aprovado: null
+    };
+    const gerar = async (pilar: string, corrigir: boolean) =>
+      (await provedores.gerarCarrossel?.({ ...pedido, pilar }, corrigir))?.dados;
+    expect(await gerar('produto', false)).toBeUndefined();
+    expect(await gerar('fiscal', false)).toBeUndefined();
+    expect(await gerar('produto', true)).toEqual(roteiro);
+    expect(await gerar('bastidores', false)).toEqual(roteiro);
+    const instrucoes = requisitar.mock.calls.map(([, init]) =>
+      String(JSON.parse(String(init?.body)).messages[0].content));
+    expect(instrucoes[0]).toContain('dono ou gerente de loja');
+    expect(instrucoes[0]).not.toContain('desenvolvedor para desenvolvedor');
+    expect(instrucoes[3]).toContain('software houses e desenvolvedores');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
