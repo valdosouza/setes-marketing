@@ -23,6 +23,7 @@ ln -sfn /home/jelastic/ecosystem.config.cjs ecosystem.config.cjs
 
 pnpm install --frozen-lockfile
 pnpm build
+bash deploy/saveincloud/preparar-arte.sh || echo "[deploy-pos] AVISO: a arte nao esta pronta"
 pnpm migrate up
 pm2 startOrReload ecosystem.config.cjs --update-env
 

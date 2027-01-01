@@ -17,7 +17,8 @@ const comum = {
 module.exports = {
   apps: [
     { ...comum, name: 'captura', script: 'apps/captura/dist/main.js' },
-    { ...comum, name: 'orquestrador', script: 'apps/orquestrador/dist/main.js' },
+    { ...comum, name: 'orquestrador', script: 'apps/orquestrador/dist/main.js',
+      env: { ...comum.env, PLAYWRIGHT_BROWSERS_PATH: '/home/jelastic/chromium' } },
     { ...comum, name: 'mcp-ideias', script: 'mcps/ideias/dist/main.js', args: '--http' },
   ],
 };

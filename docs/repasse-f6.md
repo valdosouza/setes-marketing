@@ -104,7 +104,8 @@ trocado à mão). O `deploy-pos.sh` e o `telegram-webhook.py` são iguais, byte 
 | [`ecosystem.config.cjs`](../deploy/saveincloud/ecosystem.config.cjs) | `/home/jelastic/ecosystem.config.cjs` (atalho no ROOT) | os três processos do PM2 |
 | [`deploy-pos.sh`](../deploy/saveincloud/deploy-pos.sh) | `/home/jelastic/deploy-pos.sh` | o que roda depois de cada Update from Git |
 | [`telegram-webhook.py`](../deploy/saveincloud/telegram-webhook.py) | `/home/jelastic/telegram-webhook.py` | confere ou troca o webhook do bot sem mostrar o token |
-| [`teste-chromium-no.sh`](../deploy/saveincloud/teste-chromium-no.sh) | não está no nó | teste do Chromium sem tela para a etapa das artes; ainda não rodado |
+| [`preparar-arte.sh`](../deploy/saveincloud/preparar-arte.sh) | roda do próprio ROOT, chamado pelo `deploy-pos.sh` | instala o Chromium em `/home/jelastic/chromium` e desenha um [carrossel de exemplo](../deploy/saveincloud/verificar-arte.mjs) com o código do worker; a falha só avisa |
+| [`teste-chromium-no.sh`](../deploy/saveincloud/teste-chromium-no.sh) | não está no nó | teste do Chromium sem tela para a etapa das artes; rodou em 2027-01-01, sem sandbox |
 
 Nenhum deles contém segredo: os valores vêm do `.env` do servidor. Há mais um script no nó, `preencher-senhas.sh`, que pediu
 as senhas ao Valdo e criou o banco; já foi usado e não foi copiado para cá.
