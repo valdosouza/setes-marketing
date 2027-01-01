@@ -53,8 +53,7 @@ fora do repositório; peça a ele o que precisar. Os arquivos de deploy citados 
 - `pnpm migrate up` aplicando só o que falta, sem pedir nada (roda a cada deploy);
 - configuração lida do `.env` da pasta de onde o processo roda (`/home/jelastic/ROOT/.env`, atalho para um arquivo fora do ROOT);
 - a captura escutando em `CAPTURA_HOST`/`CAPTURA_PORT` (no servidor, `0.0.0.0:3001`);
-- o webhook do bot registrado só para `message` (`allowed_updates=["message"]`): se o código passar a usar botões
-  (`callback_query`), o registro tem de ser refeito com esse tipo, senão o clique não chega.
+- o webhook do bot registrado para `message` e `callback_query` desde 2027-01-01; antes era só `message`.
 
 **Variável nova no `.env`**: o `.env` do servidor só o Valdo altera (as senhas e as chaves não passam por chat, documento ou
 repositório). Diga o **nome** da chave e para que serve; sem ela no servidor, o processo novo cai no boot (a não ser que o código
@@ -66,7 +65,7 @@ tenha um padrão). A lista das 25 chaves que existem lá, só pelo nome, está n
 |---|---|---|
 | `/health` nos dois apps (IDEIAS.E5.P1.T1) | não existe: a captura responde 404 para tudo que não seja `POST /telegram/webhook` | `apps/captura/src/http.ts:30` |
 | Logs estruturados com `tenant_id` e sem segredos (T1) | não conferido no servidor | — |
-| Script `set-webhook` (T2) | não existe; o webhook foi registrado por um script de fora do pacote, [`telegram-webhook.py`](../deploy/saveincloud/telegram-webhook.py), que lê o token e o segredo do `.env` e chama `setWebhook` com `secret_token` e `allowed_updates=["message"]` | — |
+| Script `set-webhook` (T2) | não existe; o webhook foi registrado por um script de fora do pacote, [`telegram-webhook.py`](../deploy/saveincloud/telegram-webhook.py), que lê o token e o segredo do `.env` e chama `setWebhook` com `secret_token` e `allowed_updates=["message","callback_query"]` | — |
 | MCP alcançável de fora (T3: `tenant:mcp-token` para o Claude Desktop) | o MCP por HTTP escuta em `127.0.0.1` **fixo no código** e a porta 80 do ambiente vai só para a captura: o Claude Desktop do Valdo não alcança o banco de ideias do servidor. Precisa de desenho: host configurável e um caminho de entrada (mesma porta da captura com rota `/mcp`, ou outra porta exposta) | `mcps/ideias/src/main.ts:28` |
 | Host padrão da captura | `127.0.0.1`; no servidor vem do `.env` (`CAPTURA_HOST=0.0.0.0`). Funciona; fica o registro | `apps/captura/src/main.ts:13` |
 | Whisper escreve "SETS" no lugar de "Setes" | visto no áudio real de 2026-12-06; a classificação saiu certa | — |
