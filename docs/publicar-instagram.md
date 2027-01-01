@@ -44,4 +44,4 @@ O worker confere a autorização no início e a cada seis horas. Mesmo sem prazo
 
 - Só carrossel de arte aprovada. Horário marcado, métricas e Reels são etapas seguintes.
 - Se o post sair e a Meta não o devolver na lista recente, o aviso chega sem o link.
-- Os testes usam um Instagram simulado. A publicação real ainda não foi provada.
+- Os testes usam um Instagram simulado. A publicação real foi provada em 2027-01-01: Valdo publicou pelo bot em `@webmastersetes`, com o app ainda não publicado na Meta, e informou que todos conseguem ver o post.

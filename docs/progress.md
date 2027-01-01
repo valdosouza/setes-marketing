@@ -1,6 +1,6 @@
 # Andamento
 
-Atualizado em 2027-01-01. Estado técnico do código na `main`, base `20e31a7`. Os aceites da operação e da governança seguem com seus donos.
+Atualizado em 2027-01-01. Estado técnico do código na `main`, base `0b19571`. Os aceites da operação e da governança seguem com seus donos.
 
 | Área | Estado observado | Evidência |
 |---|---|---|
@@ -9,9 +9,9 @@ Atualizado em 2027-01-01. Estado técnico do código na `main`, base `20e31a7`. 
 | F3 · Telegram | Vínculo, captura de texto e anexos, comandos e webhook implementados. Texto e áudio têm evidência de uso real em ensaios anteriores | [Captura](../apps/captura/src/) e [repasse F6](repasse-f6.md) |
 | F4 · Fila | Transcrição, classificação, provedores selecionáveis, envio e reenvio de resumo implementados. Áudio real até classificação consta no repasse | [Fila](../apps/orquestrador/src/fila.ts) e [repasse F6](repasse-f6.md) |
 | F5 · MCP | Onze ferramentas e recurso editorial pelos transportes stdio e HTTP local. Integração exercitada em MySQL | [MCP](../mcps/ideias/src/server.ts) e [guia semanal](montar-semana.md) |
-| F6 · SaveInCloud | Nó atualizado para `20e31a7` em 2027-01-01, com a migração `0008` e os três processos no ar. Arte e botões testados por Valdo no Telegram. Áudio comprovado em versão anterior | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
+| F6 · SaveInCloud | Nó atualizado para `0b19571` em 2027-01-01, com a migração `0008` e os três processos no ar. Arte e botões testados por Valdo no Telegram. Áudio comprovado em versão anterior | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
 | Arte no Telegram | Álbum de dois PNGs, legenda, ajuste e aprovação validados com o bot local em 2026-12-17. A ideia 1 chegou à versão 3 e a aprovação apareceu no Telegram e na auditoria. Descarte coberto por teste automatizado | [Handoff](handoff.md) e [teste de carrossel](../apps/orquestrador/test/verificar-carrossel.ts) |
-| Publicação no Instagram | Botão **Publicar agora** no servidor, testado com Instagram simulado. Ajustado ao login do Facebook. Falta ligar a conta pelo app Setes Marketing, conforme o [handoff](handoff.md) | [Guia](publicar-instagram.md) |
+| Publicação no Instagram | Botão **Publicar agora** no servidor, com a conta `@webmastersetes` ligada pelo app Setes Marketing. Primeiro post real em 2027-01-01, visível para todos, segundo Valdo | [Guia](publicar-instagram.md) |
 | Produto | Painel e onboarding seguem planejados. | [Especificações e requisitos](specifications/README.md) |
 
 ## Pendências e bloqueios
@@ -22,4 +22,4 @@ Atualizado em 2027-01-01. Estado técnico do código na `main`, base `20e31a7`. 
 - **Riscos conhecidos.** O repasse registra uma transcrição real de “Setes” como “SETS”, com classificação correta. A revisão anterior registra o risco de DDL parcial se uma migração com vários `ALTER TABLE` for interrompida. Uma falha entre aceite do Telegram e persistência da confirmação pode repetir o envio em trânsito. [Repasse](repasse-f6.md) · [Revisão](revisao-fases-1-a-5.md) · [Arquitetura](architecture.md#dados-autenticação-e-falhas).
 - **Governança.** A árvore de medição ainda referencia o código legado. Com P-4 e P-5 decididas em 2026-12-31, ela será refeita sobre a `main` e a implementação baseada na fila está confirmada. A publicação automática depende das permissões e do aceite de Valdo. [Fontes de governança](specifications/README.md#fontes-no-vault).
 
-Próxima tarefa recomendada: ligar o @webmastersetes e publicar o primeiro post pelo botão, conforme o [guia](publicar-instagram.md). Depois, desenhar a entrada externa do MCP. Em 2027-01-01 Valdo testou no Telegram as imagens, os três botões e a recusa do `/gerar`, e tudo funcionou, conforme o [handoff](handoff.md).
+Próxima tarefa recomendada: desenhar a entrada externa do MCP. Em 2027-01-01 Valdo testou no Telegram as imagens, os três botões e a recusa do `/gerar`, e tudo funcionou, conforme o [handoff](handoff.md).
