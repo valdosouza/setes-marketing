@@ -35,6 +35,9 @@ importers:
 
   apps/admin-cli:
     dependencies:
+      '@setes/captura':
+        specifier: workspace:*
+        version: link:../captura
       '@setes/marketing-core':
         specifier: workspace:*
         version: link:../../packages/marketing-core

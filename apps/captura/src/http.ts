@@ -22,7 +22,8 @@ function fechar(res: ServerResponse, status: number): void {
   res.writeHead(status).end();
 }
 
-export function criarServidor(captura: CapturaService, canal: CanalMensagem, segredo: string, saude?: () => Promise<Saude>) {
+export function criarServidor(captura: CapturaService, canal: CanalMensagem, segredo: string, saude?: () => Promise<Saude>,
+  imagemPublica?: (nome: string) => Promise<Buffer | undefined>) {
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(segredo)) throw new Error('TELEGRAM_WEBHOOK_SECRET inválido');
   const esperado = Buffer.from(segredo);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, (req, res) => {
@@ -31,6 +32,14 @@ export function criarServidor(captura: CapturaService, canal: CanalMensagem, seg
         const resultado = await saude();
         res.writeHead(resultado.ok ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(resultado));
+        return;
+      }
+      if (imagemPublica && req.url?.startsWith('/publico/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        const imagem = await imagemPublica(req.url.slice('/publico/'.length));
+        if (!imagem) return fechar(res, 404);
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': imagem.length, 'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' });
+        res.end(req.method === 'HEAD' ? undefined : imagem);
         return;
       }
       if (req.method !== 'POST' || req.url !== '/telegram/webhook') return fechar(res, 404);

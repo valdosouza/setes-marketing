@@ -50,7 +50,7 @@ type Fonte = RowDataPacket & {
 };
 type Referencia = Pick<TarefaCarrossel, 'id' | 'revisao'>;
 
-async function fonte(db: TenantScopedRepository, id: number): Promise<Fonte | undefined> {
+export async function fonte(db: TenantScopedRepository, id: number): Promise<Fonte | undefined> {
   const [rows] = await db.execute<Fonte[]>(
     "SELECT content, transcription, summary, pillar, suggested_series FROM tb_idea " +
     // A ideia que já entrou na semana continua podendo receber e aprovar a arte.
@@ -58,7 +58,7 @@ async function fonte(db: TenantScopedRepository, id: number): Promise<Fonte | un
   );
   return rows[0];
 }
-function hashFonte(item: Fonte) {
+export function hashFonte(item: Fonte) {
   return createHash('sha256').update(JSON.stringify([item.content, item.transcription, item.summary, item.pillar, item.suggested_series])).digest('hex');
 }
 function editorial(config: TenantConfig, item: Fonte) {
@@ -87,6 +87,16 @@ export async function lerArteAprovada(db: TenantScopedRepository, id: number, co
   return { ideia_id: id, versao: atual.version, serie };
 }
 
+/** Última versão da arte com o que vai ao ar. Só a versão aprovada tem conteúdo definitivo. */
+export async function lerVersaoDaArte(db: TenantScopedRepository, id: number) {
+  const atual = await ultimo(db, id);
+  if (!atual) return undefined;
+  const { version, source_hash } = atual;
+  if (atual.status !== 'aprovada') return { version, source_hash, status: atual.status };
+  return { version, source_hash, status: atual.status, imagens: imagensSchema.parse(atual.images_json),
+    legenda: roteiroSchema.parse(atual.script_json).legenda };
+}
+
 export function lerRoteiroDaArte(json: unknown) {
   const { gancho, destaque, pergunta, legenda, palavra } = roteiroSchema.parse(json);
   return { roteiro: { gancho, destaque, pergunta }, legenda, palavra_chave: palavra };
@@ -99,7 +109,7 @@ export async function ideiasComArteAprovada(db: TenantScopedRepository): Promise
   );
   return new Set(rows.map(row => row.tb_idea_id));
 }
-async function podeDecidir(db: TenantScopedRepository, vinculo: VínculoCanal) {
+export async function podeDecidir(db: TenantScopedRepository, vinculo: VínculoCanal) {
   const [rows] = await db.execute<RowDataPacket[]>(
     "SELECT id FROM tb_channel_link WHERE tb_tenant_id = :tb_tenant_id AND id = :id " +
     "AND role = 'aprovador' AND channel = 'telegram' AND chat_id IS NOT NULL AND deleted = 'N'", { id: vinculo.id }
@@ -272,7 +282,7 @@ export class CarrosselService {
       await gravarDecisao(db, { job: acao + '_carrossel', entidade: 'ideia', entidade_id: ref.id,
         dados: { versao: ref.revisao, source_hash: atual.source_hash, vinculo_id: vinculo.id } });
       const mensagem = { aprovar: 'Arte aprovada.', ajustar: 'Ajuste solicitado.', descartar: 'Arte descartada.' }[acao];
-      return { mensagem, retirar: true, pedirAjuste: acao === 'ajustar' };
+      return { mensagem, retirar: true, pedirAjuste: acao === 'ajustar', aprovada: acao === 'aprovar' };
     });
   }
 

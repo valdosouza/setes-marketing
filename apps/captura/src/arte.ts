@@ -58,10 +58,37 @@ export function montarSlides(roteiro: RoteiroCarrossel, simbolo: string, marca: 
   ] as const;
 }
 
+function abrirNavegador(executavel?: string) {
+  return chromium.launch({ chromiumSandbox: true, headless: true, timeout: 20_000,
+    ...(executavel ? { executablePath: executavel } : {}) });
+}
+
+// O Instagram só aceita JPEG. A conversão parte do PNG aprovado, sem desenhar a arte de novo.
+async function converterParaJpeg(imagens: readonly Buffer[], executavel?: string): Promise<Buffer[]> {
+  const navegador = await abrirNavegador(executavel);
+  try {
+    const page = await navegador.newPage({ viewport: { width: 1080, height: 1350 }, deviceScaleFactor: 1, offline: true });
+    const jpegs: Buffer[] = [];
+    for (const bytes of imagens) {
+      await page.setContent('<!doctype html><style>html,body{margin:0}img{display:block}</style>' +
+        '<img src="data:image/png;base64,' + bytes.toString('base64') + '">', { timeout: 10_000 });
+      const inteira = await page.evaluate(async () => {
+        const imagem = document.querySelector('img');
+        await imagem?.decode();
+        return imagem?.naturalWidth === 1080 && imagem.naturalHeight === 1350;
+      });
+      if (!inteira) throw new Error('Imagem da arte fora do tamanho');
+      jpegs.push(await page.screenshot({ type: 'jpeg', quality: 95, timeout: 10_000 }));
+    }
+    return jpegs;
+  } finally {
+    await navegador.close();
+  }
+}
+
 async function renderizar(roteiro: RoteiroCarrossel, executavel?: string): Promise<[Buffer, Buffer]> {
   const { css, simbolo, marca } = await lerIdentidade();
-  const navegador = await chromium.launch({ chromiumSandbox: true, headless: true, timeout: 20_000,
-    ...(executavel ? { executablePath: executavel } : {}) });
+  const navegador = await abrirNavegador(executavel);
   try {
     const page = await navegador.newPage({ viewport: { width: 1080, height: 1350 }, deviceScaleFactor: 1, offline: true });
     async function renderizarSlide(slide: string) {
@@ -108,6 +135,12 @@ export function criarRenderArte(raiz: string, executavel?: string) {
         }
         return [await guardar(capa, 1), await guardar(final, 2)];
       });
+      fila = proximo.catch(() => undefined);
+      return proximo;
+    },
+    paraJpeg(imagens: readonly Buffer[]): Promise<Buffer[]> {
+      // Um Chromium por vez, para caber na memória do servidor.
+      const proximo = fila.then(() => converterParaJpeg(imagens, executavel));
       fila = proximo.catch(() => undefined);
       return proximo;
     },

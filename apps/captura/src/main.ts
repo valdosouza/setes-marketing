@@ -2,10 +2,11 @@ import 'dotenv/config';
 import { z } from 'zod';
 import {
   CapturaService, CarrosselService, conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, IdeiaService,
-  MigracaoPendente, parseMarketingEnv, PropostaService, VinculoCanalService
+  MigracaoPendente, parseMarketingEnv, PropostaService, PublicacaoService, VinculoCanalService
 } from '@setes/marketing-core';
 import { criarServidor } from './http.js';
 import { armazenamentoLocal } from './midia.js';
+import { lerImagemPublica } from './publico.js';
 import { Telegram } from './telegram.js';
 
 async function main(): Promise<void> {
@@ -23,14 +24,16 @@ async function main(): Promise<void> {
     const arte = config.PROPOSTAS_COM_ARTE === 'true';
     await conferirBanco(pool, { aguardar: true });
     const captura = new CapturaService(new VinculoCanalService(pool), new IdeiaService(pool),
-      armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool), arte ? new CarrosselService(pool) : undefined);
+      armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool), arte ? new CarrosselService(pool) : undefined,
+      arte ? new PublicacaoService(pool) : undefined);
     const saude = criarSaude({
       banco: async () => { await pool.query('SELECT 1'); return true; },
       orquestrador: async () => (await fetch('http://127.0.0.1:' + config.ORQUESTRADOR_PORT + '/health', {
         signal: AbortSignal.timeout(4000)
       })).ok
     }, { limiteMs: 4000, validadeMs: 5000 });
-    const server = criarServidor(captura, new Telegram(config.TELEGRAM_BOT_TOKEN), config.TELEGRAM_WEBHOOK_SECRET, saude);
+    const server = criarServidor(captura, new Telegram(config.TELEGRAM_BOT_TOKEN), config.TELEGRAM_WEBHOOK_SECRET, saude,
+      arte ? (nome) => lerImagemPublica(env.MARKETING_MEDIA_ROOT, nome) : undefined);
     await new Promise<void>((ok, erro) => {
       server.once('error', erro);
       server.listen(config.CAPTURA_PORT, config.CAPTURA_HOST, ok);

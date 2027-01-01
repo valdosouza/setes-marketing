@@ -25,6 +25,10 @@ pnpm install --frozen-lockfile
 pnpm build
 bash deploy/saveincloud/preparar-arte.sh || echo "[deploy-pos] AVISO: a arte nao esta pronta"
 pnpm migrate up
+# Primeira autorizacao do Instagram: o token vem do .env e e guardado cifrado no banco. Depois disso o worker o renova.
+if grep -q '^INSTAGRAM_ACCESS_TOKEN=.' .env; then
+  pnpm admin tenant:instagram --slug setes --se-ausente || echo "[deploy-pos] AVISO: o Instagram nao foi ligado"
+fi
 pm2 startOrReload ecosystem.config.cjs --update-env
 
 echo "[deploy-pos] $(date -u +%FT%TZ) ok"

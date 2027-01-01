@@ -16,7 +16,10 @@ try {
     pergunta: 'Quer ver como funciona na prática?', legenda: 'Exemplo', palavra: 'NOTA'
   });
   const bytes = await render.carregar(context, imagens);
+  const jpegs = await render.paraJpeg(bytes);
+  if (jpegs.some(j => j[0] !== 0xff || j[1] !== 0xd8 || j.length > 8_000_000)) throw new Error('JPEG para o Instagram inválido');
   console.log('[arte] ok: ' + bytes.map(b => b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) + ' com ' + b.length + ' bytes').join(', ') +
+    ', JPEG com ' + jpegs.map(j => j.length).join(' e ') + ' bytes' +
     ' em ' + (Date.now() - inicio) + ' ms');
 } catch (erro) {
   const linhas = String(erro?.message ?? erro).split('\n').filter(l => !l.includes('<launching>'));

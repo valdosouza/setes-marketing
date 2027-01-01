@@ -29,6 +29,7 @@ export {
   type TenantSeed
 } from './db/seed.js';
 export { TenantAdminService } from './tenant/admin.js';
+export { ConexaoService, type ConexaoInstagram, type DadosConexao } from './tenant/conexao.js';
 export { TenantScopedRepository } from './db/scoped.js';
 export { encryptCredential, decryptCredential } from './crypto.js';
 export { ConfigService, type ConfigAtiva } from './config/service.js';
@@ -48,6 +49,9 @@ export {
   CarrosselService, textoCarrosselSchema, type RoteiroCarrossel, type PedidoCarrossel,
   type ImagensCarrossel, type TarefaCarrossel, type AcaoCarrossel
 } from './editorial/carrossel.js';
+export {
+  PublicacaoService, type TarefaPublicacao, type MotivoFalha, type PedidoPublicacao, type PostPublicado
+} from './editorial/publicacao.js';
 export { LimiteIdeiasAtingido } from './editorial/uso.js';
 export { idEditorial, CriarIdeiaSchema, FiltrarIdeiasSchema, EditarIdeiaSchema } from './editorial/ideias.js';
 export { CriarPostSchema, EditarPostSchema } from './editorial/posts.js';

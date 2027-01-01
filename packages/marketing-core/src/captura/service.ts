@@ -1,10 +1,12 @@
 import type { AcaoCarrossel, CarrosselService } from '../editorial/carrossel.js';
+import type { PublicacaoService } from '../editorial/publicacao.js';
 import type { PropostaService } from '../editorial/propostas.js';
 import { IdeiaService } from '../editorial/ideias.js';
 import { LimiteIdeiasAtingido } from '../editorial/uso.js';
 import type { TenantContext } from '../tenant/context.js';
 import {
-  RecusaCaptura, VinculoCanalService, type CanalMensagem, type CliqueCanal, type ArquivoCanal, type MensagemRecebida
+  RecusaCaptura, VinculoCanalService, type CanalMensagem, type CliqueCanal, type ArquivoCanal, type MensagemRecebida,
+  type VínculoCanal
 } from './canal.js';
 
 export type ArmazenarMidia = (context: TenantContext, chave: string, arquivo: ArquivoCanal) => Promise<string>;
@@ -34,7 +36,8 @@ export class CapturaService {
     private readonly ideias: IdeiaService,
     private readonly armazenar: ArmazenarMidia,
     private readonly propostas?: PropostaService,
-    private readonly carrosseis?: CarrosselService
+    private readonly carrosseis?: CarrosselService,
+    private readonly publicacoes?: PublicacaoService
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -53,7 +56,8 @@ export class CapturaService {
     const acao = acoesCarrossel.get(operacao ?? '');
     const id = numeroPositivo(identificador);
     const revisao = numeroPositivo(versao);
-    if (!this.carrosseis || grupo !== 'arte' || !acao || !id || !revisao || extras.length) {
+    const publicar = operacao === 'publicar' && this.publicacoes;
+    if (!this.carrosseis || grupo !== 'arte' || (!acao && !publicar) || !id || !revisao || extras.length) {
       await canal.responderClique(clique.id, 'Ação indisponível.');
       return;
     }
@@ -62,11 +66,14 @@ export class CapturaService {
       await canal.responderClique(clique.id, 'Vincule este chat para decidir.');
       return;
     }
-    const resultado = await this.carrosseis.decidir(vinculo, { id, revisao }, acao);
+    const resultado = publicar ? { ...await publicar.solicitar(vinculo, { id, revisao }), pedirAjuste: false, aprovada: false }
+      : await this.carrosseis.decidir(vinculo, { id, revisao }, acao!);
     await canal.responderClique(clique.id, resultado.mensagem).catch(() => undefined);
     if (resultado.retirar && canal.atualizarDecisao) {
       await canal.atualizarDecisao(clique.chat, clique.mensagemId, resultado.mensagem, clique.mensagemTexto).catch(() => undefined);
     }
+    // Sem Instagram ligado, a aprovação termina aqui. Se a oferta se perder, /publicar ID a mostra de novo.
+    if (resultado.aprovada) await this.oferecerPublicacao(canal, vinculo, clique.chat, id).catch(() => undefined);
     if (resultado.pedirAjuste) {
       const ref = id + '-' + revisao;
       const pedido = 'Ajuste da arte ' + ref + '\nResponda a esta mensagem com a mudança desejada.';
@@ -77,6 +84,14 @@ export class CapturaService {
         await canal.enviar(clique.chat, 'Envie /ajuste ' + ref + ' seguido da alteração desejada.');
       }
     }
+  }
+
+  private async oferecerPublicacao(canal: CanalMensagem, vinculo: VínculoCanal, chat: string, id: number) {
+    if (!this.publicacoes || !canal.oferecerPublicacao) return 'Publicação indisponível.';
+    const { mensagem, versao } = await this.publicacoes.oferecer(vinculo, id);
+    if (versao === undefined) return mensagem;
+    await canal.oferecerPublicacao(chat, mensagem, id, versao);
+    return undefined;
   }
 
   private async processar(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<string | undefined> {
@@ -105,6 +120,11 @@ export class CapturaService {
         if (!ref || argumentos.length < 2) return 'Use /ajuste ID-VERSÃO seguido do pedido.';
         const pedido = texto.replace(/^\/ajuste\s+\S+\s+/u, '');
         return this.carrosseis.ajustar(vinculo, ref, pedido);
+      }
+      if (comando === '/publicar' && this.publicacoes) {
+        const id = numeroPositivo(argumentos[0]);
+        if (!id || argumentos.length !== 1) return 'Use /publicar ID.';
+        return this.oferecerPublicacao(canal, vinculo, mensagem.chat, id);
       }
       if (!comando && mensagem.respostaAoBot) {
         const match = mensagem.respostaAoBot.match(/^Ajuste da arte ([0-9]+-[0-9]+)\n/u);
@@ -147,7 +167,7 @@ export class CapturaService {
       }
     }
     if (comando && comando !== '/urgente') {
-      if (this.carrosseis) return 'Comandos: /ideias, /gerar ID, /arte ID, /ajuste, /urgente e /descartar ID.';
+      if (this.carrosseis) return 'Comandos: /ideias, /gerar ID, /arte ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
       if (this.propostas && canal.nome === 'telegram') {
         return 'Comandos disponíveis: /ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';
       }

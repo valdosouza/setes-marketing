@@ -12,7 +12,8 @@ Use este índice para achar a fonte da tarefa. Os requisitos já existentes perm
 | F5 · MCP editorial | Prompt da etapa 1, seções 7 e 8 (F5) | [Guia semanal e aceite](../montar-semana.md), [contrato implementado](../../mcps/ideias/src/server.ts) |
 | F6 · Ambiente de teste | Prompt da etapa 1, seção 8 (F6) e decisões `SETES-MARKETING#3` e `#5` | [Repasse e operação](../repasse-f6.md), [scripts de referência](../../deploy/saveincloud/) |
 | Arte e revisão | [Desenho do carrossel e da aprovação](../desenho-artes-aprovacao-telegram.md), [identidade visual](../identidade-instagram/README.md) e decisões `SETES-MARKETING#2`, `#6` e `#7` | [Uso e flags](../../README.md#carrossel-no-telegram), [teste de integração](../../apps/orquestrador/test/verificar-carrossel.ts) |
-| Publicação, WhatsApp e produto | Termo de abertura e árvore da governança do Vault | Planejamento. Consulte [andamento](../progress.md) antes de tratar como funcionalidade |
+| Publicação no Instagram | `PUBLI.E1` e `PUBLI.E2` da árvore da governança do Vault, com o botão decidido em 2027-01-01 | [Guia](../publicar-instagram.md), [teste de integração](../../apps/orquestrador/test/verificar-publicacao.ts) |
+| Horário marcado, métricas, WhatsApp e produto | Termo de abertura e árvore da governança do Vault | Planejamento. Consulte [andamento](../progress.md) antes de tratar como funcionalidade |
 
 ## Fontes no Vault
 

@@ -85,6 +85,12 @@ export class Telegram implements CanalMensagem {
     await this.chamar('sendMessage', { chat_id: chat, text: texto, reply_markup: { inline_keyboard: [botoes] } });
   }
 
+  async oferecerPublicacao(chat: string, texto: string, id: number, versao: number): Promise<void> {
+    await this.chamar('sendMessage', { chat_id: chat, text: texto, reply_markup: { inline_keyboard: [[
+      { text: 'Publicar agora', callback_data: 'arte:publicar:' + id + ':' + versao }
+    ]] } });
+  }
+
   async responderClique(id: string, texto: string): Promise<void> {
     await this.chamar('answerCallbackQuery', { callback_query_id: id, text: texto });
   }

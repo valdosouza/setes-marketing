@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     "./telegram": "./dist/telegram.js",
-    "./arte": "./dist/arte.js"
+    "./arte": "./dist/arte.js",
+    "./instagram": "./dist/instagram.js",
+    "./publico": "./dist/publico.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"

@@ -6,12 +6,15 @@ import { expect } from 'vitest';
 import { migrateDown, migrateUp } from '../src/db/migrations.js';
 
 // Leva um banco com dados da versão anterior pela migração 0007, na subida, na descida e na recusa.
-export async function verificarMigracao0007(pool: Pool, migracoes: string, config: object) {
+export async function verificarMigracao0007(pool: Pool, origem: string, config: object) {
   const anteriores = await mkdtemp(join(tmpdir(), 'migracoes-test-'));
+  // A prova é da 0007: as migrações seguintes ficam de fora para subir e descer uma só.
+  const migracoes = await mkdtemp(join(tmpdir(), 'migracoes-0007-'));
   const linha = async (sql: string) => (await pool.query<RowDataPacket[]>(sql))[0][0];
   try {
-    for (const arquivo of await readdir(migracoes)) {
-      if (arquivo < '0007') await copyFile(join(migracoes, arquivo), join(anteriores, arquivo));
+    for (const arquivo of await readdir(origem)) {
+      if (arquivo < '0007') await copyFile(join(origem, arquivo), join(anteriores, arquivo));
+      if (arquivo < '0008') await copyFile(join(origem, arquivo), join(migracoes, arquivo));
     }
     expect(await migrateUp(pool, anteriores)).toBe(6);
     const { arte, ...antiga } = config as { arte: unknown };
@@ -68,5 +71,6 @@ export async function verificarMigracao0007(pool: Pool, migracoes: string, confi
     expect(await migrateDown(pool, migracoes, true)).toBe(7);
   } finally {
     await rm(anteriores, { recursive: true, force: true });
+    await rm(migracoes, { recursive: true, force: true });
   }
 }

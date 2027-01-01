@@ -2,11 +2,14 @@ import 'dotenv/config';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { criarRenderArte } from '@setes/captura/arte';
+import { criarImagensPublicas } from '@setes/captura/publico';
 import { Telegram } from '@setes/captura/telegram';
 import {
-  conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, MigracaoPendente, parseMarketingEnv
+  ConexaoService, conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, MigracaoPendente, parseMarketingEnv,
+  ProcessamentoService
 } from '@setes/marketing-core';
 import { criarFila } from './fila.js';
+import { criarPublicador, renovarAutorizacoes } from './publicador.js';
 import { abrirSaude } from './saude.js';
 import { criarProvedores, modeloOpenaiSchema } from './provedores.js';
 import { configurarClassificador, configurarGerador } from './classificador-config.js';
@@ -19,6 +22,7 @@ const esquema = z.object({
   WHISPER_USD_MINUTO: dinheiro,
   PROPOSTAS_COM_ARTE: z.enum(['true', 'false']).default('false'),
   ORQUESTRADOR_PORT: z.coerce.number().int().min(1).max(65_535).default(3003),
+  PUBLICACAO_URL: z.preprocess((valor) => valor === '' ? undefined : valor, z.string().url().startsWith('https://').optional()),
   ARTE_CHROMIUM_PATH: z.string().trim().min(1).optional(),
   GERAR_PROPOSTAS_AUTOMATICAMENTE: z.enum(['true', 'false']).default('false')
 });
@@ -45,13 +49,19 @@ async function main() {
       whisperUsdMinuto: config.WHISPER_USD_MINUTO, modeloOpenai: config.OPENAI_MODEL, classificador, geradorClaude
     });
     const telegram = new Telegram(config.TELEGRAM_BOT_TOKEN);
+    const render = arte ? criarRenderArte(env.MARKETING_MEDIA_ROOT, config.ARTE_CHROMIUM_PATH) : undefined;
+    const conexoes = env.MASTER_KEY ? new ConexaoService(pool, env.MASTER_KEY) : undefined;
+    const publicador = render && conexoes && config.PUBLICACAO_URL && ideiaLocal === undefined ? criarPublicador({
+      conexoes, render, imagens: criarImagensPublicas(env.MARKETING_MEDIA_ROOT, config.PUBLICACAO_URL)
+    }) : undefined;
     const ativa = criarFila({
       pool, redis: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
       prefixo: 'setes-marketing-' + createHash('sha256').update(env.DB_DATABASE).digest('hex').slice(0, 16) +
         (ideiaLocal === undefined ? '' : '-arte-local-' + ideiaLocal),
       ...(ideiaLocal === undefined ? {} : { somenteArteDaIdeia: ideiaLocal }),
       provedores, canal: telegram,
-      ...(arte ? { arte: { telegram, render: criarRenderArte(env.MARKETING_MEDIA_ROOT, config.ARTE_CHROMIUM_PATH) } } : {}),
+      ...(render ? { arte: { telegram, render } } : {}),
+      ...(publicador ? { publicador } : {}),
       gerarAutomaticamente: config.GERAR_PROPOSTAS_AUTOMATICAMENTE === 'true'
     });
     fila = ativa;
@@ -65,6 +75,12 @@ async function main() {
         .finally(() => { emAndamento = undefined; });
     };
     const timer = setInterval(disparar, 2000);
+    const renovar = () => {
+      if (!conexoes || ideiaLocal !== undefined) return;
+      void renovarAutorizacoes({ clientes: new ProcessamentoService(pool), conexoes, canal: telegram })
+        .catch(() => { console.error('Falha ao conferir as autorizações do Instagram'); });
+    };
+    const timerRenovacao = setInterval(renovar, 6 * 60 * 60 * 1000);
     const saude = ideiaLocal === undefined ? abrirSaude(config.ORQUESTRADOR_PORT, criarSaude({
       fila: () => ativa.respondendo(),
       // A rodada a cada 2 s passa pelo MySQL. Sem uma completa em 30 s, as ideias não estão sendo processadas.
@@ -75,6 +91,7 @@ async function main() {
       if (fechando) return;
       fechando = true;
       clearInterval(timer);
+      clearInterval(timerRenovacao);
       saude?.fechar();
       void Promise.resolve(emAndamento).then(() => ativa.fechar()).finally(() => pool.end())
         .catch(() => { process.exitCode = 1; });
@@ -82,6 +99,7 @@ async function main() {
     process.once('SIGINT', fechar);
     process.once('SIGTERM', fechar);
     disparar();
+    renovar();
     const modeloClassificador = classificador.provedor === 'openai' ? config.OPENAI_MODEL : classificador.modelo;
     const modeloGerador = geradorClaude?.modelo ?? config.OPENAI_MODEL;
     console.log('Orquestrador iniciado. Classificador: ' + modeloClassificador + '. Geração: ' + modeloGerador + '.');

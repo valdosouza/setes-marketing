@@ -12,7 +12,7 @@ linha, começando pela Setes.
 - [Andamento, evidências e pendências](docs/progress.md) e [índice de requisitos e especificações](docs/specifications/README.md).
 - Guias de [montagem da semana](docs/montar-semana.md), [arte e aprovação](docs/desenho-artes-aprovacao-telegram.md) e [operação na SaveInCloud](docs/repasse-f6.md).
 
-As fases F1 a F5 têm implementação. O carrossel com revisão no Telegram passou por teste local. A publicação no Instagram segue manual.
+As fases F1 a F5 têm implementação. O carrossel com revisão no Telegram está em uso. A publicação no Instagram sai pelo bot, com o botão **Publicar agora**, depois de [ligar a conta](docs/publicar-instagram.md).
 
 ## Captura pelo Telegram
 
@@ -76,7 +76,7 @@ legenda. A geração usa a voz e o catálogo do cliente e o provedor definido em
 O bot envia as opções aos chats aprovadores. Use um dos comandos
 `/aprovar ID-TENTATIVA A` ou `/aprovar ID-TENTATIVA B` que aparecem na mensagem.
 A escolha, a versão e o vínculo do aprovador ficam registrados no banco. A
-proposta fica disponível para uso editorial. A publicação no Instagram é manual.
+proposta fica disponível para uso editorial. Neste fluxo só de texto, a publicação no Instagram é manual.
 
 Para gerar automaticamente após classificar novas ideias de texto ou áudio vindas
 do Telegram, defina `GERAR_PROPOSTAS_AUTOMATICAMENTE=true` no `.env` e reinicie

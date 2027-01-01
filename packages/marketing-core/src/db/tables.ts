@@ -13,6 +13,8 @@ export const tenantTables = {
     'source_hash options_json delivered_json', ''],
   tb_idea_carousel: [`${control} tb_idea_id version status tb_channel_link_decider_id decided_at`,
     'source_hash script_json images_json delivery_json adjustment', ''],
+  tb_idea_carousel_publication: [`${control} tb_idea_carousel_idea_id tb_idea_carousel_version attempt status failure tb_channel_link_requester_id published_at notified_at`,
+    'container_id ig_media_id permalink', ''],
   tb_post: [`${control} id week day format series keyword tb_idea_carousel_idea_id tb_idea_carousel_version status version scheduled_at ig_media_id published_at`,
     'theme script_json caption', ''],
   tb_post_has_idea: [`${control} tb_post_id tb_idea_id`, '', ''],

@@ -7,7 +7,7 @@ export type Parameters = Record<string, string | number | boolean | Date | Buffe
 type Executor = MarketingPool | PoolConnection;
 type TenantLocks = Set<number>;
 const activeTransactions = new WeakMap<Executor, TenantLocks>();
-const numberedTables = ['tb_idea', 'tb_post', 'tb_channel_link', 'tb_tenant_token'] as const;
+const numberedTables = ['tb_idea', 'tb_post', 'tb_channel_link', 'tb_tenant_token', 'tb_connection'] as const;
 
 export class TenantScopedRepository {
   readonly #context: TenantContext;

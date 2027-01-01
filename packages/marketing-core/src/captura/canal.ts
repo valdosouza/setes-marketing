@@ -81,6 +81,7 @@ export interface CanalMensagem {
   baixar(anexo: Anexo): Promise<ArquivoCanal>;
   responderClique?(id: string, texto: string): Promise<void>;
   atualizarDecisao?(chat: string, mensagemId: string, texto: string, anterior?: string): Promise<void>;
+  oferecerPublicacao?(chat: string, texto: string, id: number, versao: number): Promise<void>;
   pedirResposta?(chat: string, texto: string): Promise<void>;
 }
 

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { resolve } from 'node:path';
 import {
+  ConexaoService,
   createMarketingPool,
   loadTenantSeed,
   migrateDown,
@@ -48,7 +49,8 @@ async function main(): Promise<void> {
     }
 
     if (command === 'admin') {
-      await runAdmin(new TenantAdminService(pool), subcommand, process.argv.slice(4), env.MARKETING_MEDIA_ROOT);
+      await runAdmin(new TenantAdminService(pool), subcommand, process.argv.slice(4), env.MARKETING_MEDIA_ROOT,
+        env.MASTER_KEY ? new ConexaoService(pool, env.MASTER_KEY) : undefined);
       return;
     }
 
