@@ -20,12 +20,22 @@ it('separa os erros do Instagram e não expõe token nem resposta', async () => 
   await expect(queda.contas()).rejects.toThrow('Falha no Instagram: instagram');
 });
 
-it('lista as contas liberadas e recusa identificador que perdeu precisão', async () => {
+it('lista as contas ligadas às Páginas e recusa identificador que perdeu precisão', async () => {
   const id = '17841400000000001';
-  const requisitar = responder({ data: [{ id, username: 'setes' }] });
-  expect(await new Instagram('token-secreto', requisitar).contas()).toEqual([{ conta: id, usuario: 'setes' }]);
-  expect(String(requisitar.mock.calls[0]?.[0])).toBe('https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?fields=id,username');
-  await expect(new Instagram('t', responder({ data: [{ id: Number(id), username: 'setes' }] })).contas()).rejects.toThrow();
+  const requisitar = responder({ data: [
+    { id: '1', access_token: 'token-da-pagina', instagram_business_account: { id, username: 'setes' } },
+    { id: '2', access_token: 'pagina-sem-instagram' }, { id: '3', instagram_business_account: { id: '9', username: 'sem_acesso' } }
+  ] });
+  expect(await new Instagram('token-secreto', requisitar).contas()).toEqual([{ conta: id, usuario: 'setes', token: 'token-da-pagina' }]);
+  expect(String(requisitar.mock.calls[0]?.[0])).toBe(
+    'https://graph.facebook.com/v27.0/me/accounts?fields=access_token,instagram_business_account{id,username}&limit=100');
+  await expect(new Instagram('t', responder({ data: [
+    { access_token: 't', instagram_business_account: { id: Number(id), username: 'setes' } }
+  ] })).contas()).rejects.toThrow();
+  expect(await new Instagram('t', responder({ id: '1', instagram_business_account: { id } })).contaDaPagina()).toBe(id);
+  expect(await new Instagram('t', responder({ id: '1' })).contaDaPagina()).toBeUndefined();
+  expect(await new Instagram('t', responder({ data: { expires_at: 0 } })).semPrazo('p')).toBe(true);
+  expect(await new Instagram('t', responder({ data: { expires_at: 1_800_000_000 } })).semPrazo('p')).toBe(false);
   expect(await new Instagram('t', responder({ id: '1', permalink: 'https://outro.exemplo/p/1/' })).link('1')).toBeNull();
 });
 

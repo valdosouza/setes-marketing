@@ -29,8 +29,9 @@ function instagramSimulado(buscar: (caminho: string) => Promise<Response>) {
     expect(url.origin).toBe('https://graph.facebook.com');
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + token);
     if (estado.erro) return Response.json({ error: { code: estado.erro, message: 'segredo na resposta' } }, { status: 400 });
-    if (url.pathname === '/v27.0/me/assigned_instagram_accounts') {
-      return Response.json({ data: estado.contas.map((id) => ({ id, username: 'setes' })) });
+    if (url.pathname === '/v27.0/me') {
+      const [id] = estado.contas;
+      return Response.json({ id: '1', ...(id ? { instagram_business_account: { id } } : {}) });
     }
     expect(url.search).not.toContain('token');
     const [, versao, alvo, acao] = url.pathname.split('/');

@@ -93,11 +93,11 @@ export async function conferirAutorizacoes(opcoes: {
     try {
       const conexao = await opcoes.conexoes.obter(context);
       if (!conexao) continue;
-      const contas = await new Instagram(conexao.token, opcoes.requisitar).contas().catch((error: unknown) => {
-        if (error instanceof FalhaInstagram && error.codigo === 190) return [];
+      const ligada = await new Instagram(conexao.token, opcoes.requisitar).contaDaPagina().catch((error: unknown) => {
+        if (error instanceof FalhaInstagram && error.codigo === 190) return undefined;
         throw error;
       });
-      if (contas.some(({ conta }) => conta === conexao.conta)) continue;
+      if (ligada === conexao.conta) continue;
       await opcoes.conexoes.invalidar(context);
       for (const chat of await opcoes.clientes.chats(context, true)) {
         await opcoes.canal.enviar(chat, 'A autorização do Instagram não vale mais. Para voltar a publicar, ela precisa ser refeita.');

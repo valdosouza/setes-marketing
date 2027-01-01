@@ -11,7 +11,7 @@ Atualizado em 2027-01-01. Estado técnico do código na `main`, base `20e31a7`. 
 | F5 · MCP | Onze ferramentas e recurso editorial pelos transportes stdio e HTTP local. Integração exercitada em MySQL | [MCP](../mcps/ideias/src/server.ts) e [guia semanal](montar-semana.md) |
 | F6 · SaveInCloud | Nó atualizado para `20e31a7` em 2027-01-01, com a migração `0008` e os três processos no ar. Arte e botões testados por Valdo no Telegram. Áudio comprovado em versão anterior | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
 | Arte no Telegram | Álbum de dois PNGs, legenda, ajuste e aprovação validados com o bot local em 2026-12-17. A ideia 1 chegou à versão 3 e a aprovação apareceu no Telegram e na auditoria. Descarte coberto por teste automatizado | [Handoff](handoff.md) e [teste de carrossel](../apps/orquestrador/test/verificar-carrossel.ts) |
-| Publicação no Instagram | Botão **Publicar agora** no servidor, testado com Instagram simulado. Ajuste ao login unificado da Meta pronto localmente. O app Gestão Comunica recebeu a função do Instagram, e falta gerar o token, conforme o [handoff](handoff.md) | [Guia](publicar-instagram.md) |
+| Publicação no Instagram | Botão **Publicar agora** no servidor, testado com Instagram simulado. Ajustado ao login do Facebook. Falta ligar a conta pelo app Setes Marketing, conforme o [handoff](handoff.md) | [Guia](publicar-instagram.md) |
 | Produto | Painel e onboarding seguem planejados. | [Especificações e requisitos](specifications/README.md) |
 
 ## Pendências e bloqueios

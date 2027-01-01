@@ -1,13 +1,18 @@
 import { z } from 'zod';
 import type { MotivoFalha } from '@setes/marketing-core';
 
-// Login unificado: o token é do sistema da empresa, e `/me` não é a conta do Instagram.
+// Login do Facebook: quem publica é o token da Página ligada à conta do Instagram.
 const api = 'https://graph.facebook.com/v27.0/';
 // Os identificadores passam do limite seguro de um número em JavaScript e por isso só são aceitos como texto.
 const identificador = z.string().regex(/^\d{1,40}$/);
 const criado = z.object({ id: identificador });
 const situacao = z.object({ status_code: z.enum(['EXPIRED', 'ERROR', 'FINISHED', 'IN_PROGRESS', 'PUBLISHED']) });
-const contas = z.object({ data: z.array(z.object({ id: identificador, username: z.string().min(1).max(64) })) });
+const paginas = z.object({ data: z.array(z.object({
+  access_token: z.string().min(1).optional(),
+  instagram_business_account: z.object({ id: identificador, username: z.string().min(1).max(64) }).optional()
+})) });
+const pagina = z.object({ instagram_business_account: z.object({ id: identificador }).optional() });
+const validade = z.object({ data: z.object({ expires_at: z.number().int().nonnegative().default(0) }) });
 const post = z.object({ id: identificador, caption: z.string().optional(), permalink: z.string().optional() });
 const erroDaMeta = z.object({ error: z.object({ code: z.number(), error_subcode: z.number().optional() }) });
 const linkDoPost = z.string().max(255).regex(/^https:\/\/www\.instagram\.com\/[\w./-]+$/);
@@ -33,10 +38,21 @@ function motivoDoErro(codigo: number): MotivoFalha {
 export class Instagram {
   constructor(private readonly token: string, private readonly requisitar: typeof fetch = fetch) {}
 
-  /** Contas do Instagram que a empresa liberou para este token. */
-  async contas(): Promise<{ conta: string; usuario: string }[]> {
-    const { data } = await this.chamar('me/assigned_instagram_accounts?fields=id,username', contas);
-    return data.map(({ id, username }) => ({ conta: id, usuario: username }));
+  /** Com o token da pessoa: contas do Instagram ligadas às Páginas dela, cada uma com o token da sua Página. */
+  async contas(): Promise<{ conta: string; usuario: string; token: string }[]> {
+    const { data } = await this.chamar('me/accounts?fields=access_token,instagram_business_account{id,username}&limit=100', paginas);
+    return data.flatMap(({ access_token: token, instagram_business_account: conta }) =>
+      token && conta ? [{ conta: conta.id, usuario: conta.username, token }] : []);
+  }
+
+  /** Com o token da Página: a conta do Instagram que continua ligada a ela. */
+  async contaDaPagina(): Promise<string | undefined> {
+    return (await this.chamar('me?fields=instagram_business_account{id}', pagina)).instagram_business_account?.id;
+  }
+
+  /** A Meta responde zero quando o token não tem prazo. */
+  async semPrazo(token: string): Promise<boolean> {
+    return (await this.chamar('debug_token?input_token=' + encodeURIComponent(token), validade)).data.expires_at === 0;
   }
 
   async criarImagem(conta: string, url: string): Promise<string> {

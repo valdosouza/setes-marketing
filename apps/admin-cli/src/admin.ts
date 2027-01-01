@@ -99,7 +99,8 @@ export async function runAdmin(
         break;
       }
       const token = process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || await lerSegredo('Cole o token do Instagram (não aparece na tela): ');
-      const contas = await new Instagram(token).contas();
+      const instagram = new Instagram(token);
+      const contas = await instagram.contas();
       const pedida = typeof values.conta === 'string' ? values.conta.replace(/^@/, '').toLowerCase() : undefined;
       const escolhidas = contas.filter(({ usuario }) => pedida === undefined || usuario.toLowerCase() === pedida);
       const escolhida = escolhidas[0];
@@ -107,7 +108,11 @@ export async function runAdmin(
         throw new Error('O token precisa dar acesso a uma conta do Instagram, ou informe --conta. Contas liberadas: ' +
           (contas.map(({ usuario }) => '@' + usuario).join(', ') || 'nenhuma'));
       }
-      await conexoes.salvar(context, { token, conta: escolhida.conta });
+      // O token da Página herda o prazo do token da pessoa. Com um de curta duração, a ligação cairia em poucas horas.
+      if (!(await instagram.semPrazo(escolhida.token))) {
+        throw new Error('Este token vence logo. Estenda-o no Depurador de token de acesso da Meta e tente de novo');
+      }
+      await conexoes.salvar(context, { token: escolhida.token, conta: escolhida.conta });
       console.log('Instagram ligado: @' + escolhida.usuario);
       break;
     }

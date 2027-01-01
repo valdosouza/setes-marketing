@@ -12,16 +12,16 @@ Se falhar, o bot diz o motivo e oferece o botão de novo. Repetir não duplica o
 
 ## Ligar a conta
 
-Passos do dono da conta, pelo login unificado da Meta. A tela pode mudar: vale a [documentação dela](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started).
+Passos do dono da conta, pelo login do Facebook. A Meta chama essa configuração de obsoleta, mas informa que funciona. A tela pode mudar: vale a [documentação dela](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/get-started).
 
 1. No Instagram, confira se a conta é profissional (Empresa ou Criador de conteúdo).
-2. Use um perfil do Facebook que administre o portfólio empresarial, sem restrição e com verificação em duas etapas, se o portfólio exigir.
-3. Em [developers.facebook.com/apps](https://developers.facebook.com/apps), crie um app com o caso de uso **Gerenciar mensagens e conteúdo no Instagram** e conecte-o ao portfólio. Sem portfólio, a Meta não abre a configuração.
-4. Em **Configuração da API com login unificado**, crie uma configuração com `instagram_basic` e `instagram_content_publish`. Prefira o token de sistema que não expira. A conta do Instagram precisa pertencer ao mesmo portfólio.
-5. Em **Gerar tokens de acesso**, convide a conta como testadora, aceite o convite no Instagram e gere o token. Ele aparece uma vez só.
+2. No Facebook, mude para a Página do cliente e ligue o Instagram em **Configurações**, **Contas vinculadas**.
+3. Em [developers.facebook.com/apps](https://developers.facebook.com/apps), crie um app com o caso de uso **Gerenciar mensagens e conteúdo no Instagram**. Em **Configuração da API com login do Facebook**, acrescente as permissões de conteúdo.
+4. No [Explorador da Graph API](https://developers.facebook.com/tools/explorer/), escolha o app e as permissões `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement` e `business_management`. Gere o token com um perfil que administre o app e a Página.
+5. Abra o token no [Depurador de token de acesso](https://developers.facebook.com/tools/debug/accesstoken/) e use **Estender token de acesso**. O token novo dura cerca de 60 dias, e é ele que vai para o servidor.
 6. Trate o token como senha: não mande por mensagem e não coloque em arquivo do repositório.
 
-O app fica em desenvolvimento, com acesso padrão. Pela documentação, isso atende contas com função no app. Conta de outro cliente exige análise do app.
+O comando troca esse token pelo da Página, que não tem prazo, e só guarda o da Página. Um token não estendido é recusado. A chave secreta do app não é usada.
 
 ## Ligar no servidor
 
@@ -31,7 +31,7 @@ O app fica em desenvolvimento, com acesso padrão. Pela documentação, isso ate
 
 Numa máquina com terminal, `pnpm admin tenant:instagram --slug setes` pede o token sem mostrá-lo. Se o token der acesso a mais de uma conta, informe `--conta USUARIO`.
 
-O worker confere a autorização no início e a cada seis horas. Ele não renova o token: se a Meta emitir um com prazo, será preciso gerar outro. Se ela recusar a autorização ou a conta deixar de estar liberada, a conexão é desligada e os aprovadores são avisados. Gere outro token e repita os passos acima.
+O worker confere a autorização no início e a cada seis horas. Mesmo sem prazo, a Meta pode cancelar o token, por exemplo se a pessoa perder a função na Página. Se ela recusar a autorização ou a conta deixar de estar ligada à Página, a conexão é desligada e os aprovadores são avisados. Gere outro token e repita os passos acima.
 
 ## Como funciona
 
