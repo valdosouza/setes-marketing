@@ -21,7 +21,7 @@ O seed cadastra a Setes como cliente nº 1 e preserva sua configuração e seu s
 | Uso | Variáveis e condições |
 |---|---|
 | Serviços e CLI | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USER`, `DB_PASSWORD` e `NODE_ENV`. `MASTER_KEY` é exigida ao cifrar credenciais persistidas e representa 32 bytes codificados em Base64 |
-| Captura Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `MARKETING_MEDIA_ROOT`. `CAPTURA_HOST` e `CAPTURA_PORT` ajustam o listener |
+| Captura Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `MARKETING_MEDIA_ROOT`. `CAPTURA_HOST` e `CAPTURA_PORT` ajustam o listener. `ORQUESTRADOR_PORT` (padrão `3003`) é a porta local do worker que o `/health` consulta |
 | Worker | `REDIS_URL`, `MARKETING_MEDIA_ROOT` compartilhada com a captura, `TELEGRAM_BOT_TOKEN`, `OPENAI_API_KEY`, `OPENAI_MODEL` e `WHISPER_USD_MINUTO`. A transcrição usa a OpenAI mesmo quando o texto usa Claude |
 | Texto por IA | `IA_PROVEDOR` escolhe o classificador e `IA_PROVEDOR_GERACAO` escolhe o gerador. Para Anthropic, configure `ANTHROPIC_API_KEY` e, se necessário, `ANTHROPIC_MODEL`. Um modelo diferente do padrão exige as quatro tarifas `CLAUDE_USD_*`. A geração automática depende de `GERAR_PROPOSTAS_AUTOMATICAMENTE` |
 | Carrossel | Aplique as migrações até a `0007` e configure `PROPOSTAS_COM_ARTE=true` na captura e no worker. `ARTE_CHROMIUM_PATH` aponta para um navegador instalado. Sem o caminho, instale o Chromium com `pnpm --filter @setes/captura exec playwright-core install chromium` |

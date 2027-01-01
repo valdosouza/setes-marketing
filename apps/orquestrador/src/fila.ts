@@ -303,6 +303,10 @@ export function criarFila(opcoes: {
         }
       }
     },
+    async respondendo() {
+      // A leitura passa pelo Redis e falha se ele estiver fora.
+      return !(await queue.isPaused()) && worker.isRunning();
+    },
     async fechar() {
       try { await worker.close(); } finally { await queue.close(); }
     }

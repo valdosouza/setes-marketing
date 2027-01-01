@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import {
-  CarrosselService, IdeiaService, PostService, SemanaService, TenantAdminService, TenantScopedRepository,
+  CarrosselService, IdeiaService, PostService, PropostaService, SemanaService, TenantAdminService, TenantScopedRepository,
   VinculoCanalService, type ImagensCarrossel, type MarketingPool, type TenantSeed
 } from '@setes/marketing-core';
 
@@ -103,6 +103,20 @@ export async function verificarArteNoPost(pool: MarketingPool, seed: TenantSeed)
     ['INSERT INTO tb_post_has_idea (tb_tenant_id, tb_post_id, tb_idea_id, created_at, updated_at) ' +
       'VALUES (:tb_tenant_id, 999, 888, UTC_TIMESTAMP(), UTC_TIMESTAMP())', 'ER_NO_REFERENCED_ROW_2']
   ] as const) await expect(db.execute(sql)).rejects.toMatchObject({ code });
+
+  // A recusa diz o motivo certo, no texto e na arte.
+  const propostas = new PropostaService(pool);
+  const nova = (await ideias.criar(context, { texto: 'Ainda sem classificação' })).id;
+  const descartada = await novaIdeia();
+  await ideias.editar(context, descartada, { status: 'descartada' });
+  for (const [id, motivo] of [
+    [999, 'Não encontrei a ideia #999. Mande /ideias para ver os números.'],
+    [nova, 'A ideia #' + nova + ' ainda não foi classificada. Mande /ideias para acompanhar.'],
+    [descartada, 'A ideia #' + descartada + ' foi descartada.']
+  ] as const) {
+    expect(await artes.solicitar(aprovador, id)).toBe(motivo);
+    expect(await propostas.solicitar(aprovador, id)).toBe(motivo);
+  }
 
   // Cliente sem modelo de arte configurado não gera arte.
   await admin.setConfig(context, { ...seed.config, arte: undefined });

@@ -4,9 +4,10 @@ import { z } from 'zod';
 import { criarRenderArte } from '@setes/captura/arte';
 import { Telegram } from '@setes/captura/telegram';
 import {
-  conferirBanco, createMarketingPool, encerrarComFalha, MigracaoPendente, parseMarketingEnv
+  conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, MigracaoPendente, parseMarketingEnv
 } from '@setes/marketing-core';
 import { criarFila } from './fila.js';
+import { abrirSaude } from './saude.js';
 import { criarProvedores, modeloOpenaiSchema } from './provedores.js';
 import { configurarClassificador, configurarGerador } from './classificador-config.js';
 
@@ -17,6 +18,7 @@ const esquema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().regex(/^\d+:[A-Za-z0-9_-]+$/),
   WHISPER_USD_MINUTO: dinheiro,
   PROPOSTAS_COM_ARTE: z.enum(['true', 'false']).default('false'),
+  ORQUESTRADOR_PORT: z.coerce.number().int().min(1).max(65_535).default(3003),
   ARTE_CHROMIUM_PATH: z.string().trim().min(1).optional(),
   GERAR_PROPOSTAS_AUTOMATICAMENTE: z.enum(['true', 'false']).default('false')
 });
@@ -55,17 +57,25 @@ async function main() {
     fila = ativa;
     await Promise.all([ativa.worker.waitUntilReady(), ativa.queue.waitUntilReady()]);
     let emAndamento: Promise<void> | undefined;
+    let ultimaRodada = Date.now();
     const disparar = () => {
       emAndamento ??= ativa.agendarPendentes()
+        .then(() => { ultimaRodada = Date.now(); })
         .catch(() => { console.error('Falha ao localizar tarefas pendentes'); })
         .finally(() => { emAndamento = undefined; });
     };
     const timer = setInterval(disparar, 2000);
+    const saude = ideiaLocal === undefined ? abrirSaude(config.ORQUESTRADOR_PORT, criarSaude({
+      fila: () => ativa.respondendo(),
+      // A rodada a cada 2 s passa pelo MySQL. Sem uma completa em 30 s, as ideias não estão sendo processadas.
+      rodada: async () => Date.now() - ultimaRodada < 30_000
+    }, { limiteMs: 2000, validadeMs: 1000 })) : undefined;
     let fechando = false;
     const fechar = () => {
       if (fechando) return;
       fechando = true;
       clearInterval(timer);
+      saude?.fechar();
       void Promise.resolve(emAndamento).then(() => ativa.fechar()).finally(() => pool.end())
         .catch(() => { process.exitCode = 1; });
     };

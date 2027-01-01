@@ -63,7 +63,7 @@ tenha um padrão). A lista das 25 chaves que existem lá, só pelo nome, está n
 
 | O que | Estado hoje | Onde olhar |
 |---|---|---|
-| `/health` nos dois apps (IDEIAS.E5.P1.T1) | não existe: a captura responde 404 para tudo que não seja `POST /telegram/webhook` | `apps/captura/src/http.ts:30` |
+| `/health` nos dois apps (IDEIAS.E5.P1.T1) | codificado em 2027-01-01, ainda fora do servidor. `GET /health` na captura é público e responde 200 ou 503 com `ok`, `banco` e `orquestrador`. O orquestrador atende só em `127.0.0.1:ORQUESTRADOR_PORT` (padrão 3003) e confere a fila no Redis e a última rodada de tarefas. O processo do MCP não entra na conta | `apps/captura/src/http.ts`, `apps/orquestrador/src/saude.ts` |
 | Logs estruturados com `tenant_id` e sem segredos (T1) | não conferido no servidor | — |
 | Script `set-webhook` (T2) | não existe; o webhook foi registrado por um script de fora do pacote, [`telegram-webhook.py`](../deploy/saveincloud/telegram-webhook.py), que lê o token e o segredo do `.env` e chama `setWebhook` com `secret_token` e `allowed_updates=["message","callback_query"]` | — |
 | MCP alcançável de fora (T3: `tenant:mcp-token` para o Claude Desktop) | o MCP por HTTP escuta em `127.0.0.1` **fixo no código** e a porta 80 do ambiente vai só para a captura: o Claude Desktop do Valdo não alcança o banco de ideias do servidor. Precisa de desenho: host configurável e um caminho de entrada (mesma porta da captura com rota `/mcp`, ou outra porta exposta) | `mcps/ideias/src/main.ts:28` |

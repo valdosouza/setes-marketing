@@ -7,6 +7,7 @@ import type { MarketingPool } from '../db/pool.js';
 import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { gravarDecisao, gravarUso, type Consumo } from './uso.js';
+import { motivoDaRecusa } from './recusa.js';
 
 const opcao = z.object({
   gancho: z.string().trim().min(1).max(100).refine((valor) => valor.split(/\s+/u).length <= 8),
@@ -93,7 +94,7 @@ export class PropostaService {
     return inTenantTransaction(this.pool, vinculo.context, async (db) => {
       if (!(await aindaAprovador(db, vinculo.id))) return 'Só um aprovador pode solicitar propostas.';
       const ideia = await fonte(db, id);
-      if (!ideia) return 'A ideia precisa estar classificada antes de gerar propostas.';
+      if (!ideia) return motivoDaRecusa(db, id);
       const atual = await ler(db, id);
       if (!atual) {
         await enfileirarPropostas(db, id);

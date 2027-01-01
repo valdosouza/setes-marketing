@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { CanalMensagem, CapturaService } from '@setes/marketing-core';
+import type { CanalMensagem, CapturaService, Saude } from '@setes/marketing-core';
 import { lerCliqueTelegram, lerTelegram } from './telegram.js';
 
 const maxBody = 256 * 1024;
@@ -22,11 +22,17 @@ function fechar(res: ServerResponse, status: number): void {
   res.writeHead(status).end();
 }
 
-export function criarServidor(captura: CapturaService, canal: CanalMensagem, segredo: string) {
+export function criarServidor(captura: CapturaService, canal: CanalMensagem, segredo: string, saude?: () => Promise<Saude>) {
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(segredo)) throw new Error('TELEGRAM_WEBHOOK_SECRET inválido');
   const esperado = Buffer.from(segredo);
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, (req, res) => {
     const atender = async () => {
+      if (saude && req.url === '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const resultado = await saude();
+        res.writeHead(resultado.ok ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(resultado));
+        return;
+      }
       if (req.method !== 'POST' || req.url !== '/telegram/webhook') return fechar(res, 404);
       const recebido = req.headers['x-telegram-bot-api-secret-token'];
       const token = typeof recebido === 'string' && recebido.length <= 256 ? Buffer.from(recebido) : Buffer.alloc(0);

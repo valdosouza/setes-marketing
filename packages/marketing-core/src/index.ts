@@ -15,6 +15,7 @@ export {
   createMarketingPool,
   type MarketingPool
 } from './db/pool.js';
+export { criarSaude, type Saude } from './saude.js';
 export { conferirBanco, encerrarComFalha, MigracaoPendente } from './db/inicio.js';
 export {
   listMigrations,

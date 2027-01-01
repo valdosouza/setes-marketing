@@ -8,6 +8,7 @@ import type { MarketingPool } from '../db/pool.js';
 import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { gravarDecisao, gravarUso, type Consumo } from './uso.js';
+import { motivoDaRecusa } from './recusa.js';
 
 const textoSlide = z.string().trim().min(1).max(100)
   .refine(texto => texto.split(/\s+/u).length <= 8 && !/[\p{Extended_Pictographic}\r\n]/u.test(texto));
@@ -124,7 +125,7 @@ export class CarrosselService {
     return inTenantTransaction(this.pool, vinculo.context, async db => {
       if (!(await podeDecidir(db, vinculo))) return 'Só um aprovador pode solicitar a arte.';
       const ideia = await fonte(db, id);
-      if (!ideia) return 'A ideia precisa estar classificada antes de gerar a arte.';
+      if (!ideia) return motivoDaRecusa(db, id);
       const { config } = await lerConfigAtiva(db);
       if (!config.arte) return 'O modelo de arte não está habilitado para este cliente.';
       const base = editorial(config, ideia);

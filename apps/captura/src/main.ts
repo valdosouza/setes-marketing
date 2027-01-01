@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import {
-  CapturaService, CarrosselService, conferirBanco, createMarketingPool, encerrarComFalha, IdeiaService, MigracaoPendente,
-  parseMarketingEnv, PropostaService, VinculoCanalService
+  CapturaService, CarrosselService, conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, IdeiaService,
+  MigracaoPendente, parseMarketingEnv, PropostaService, VinculoCanalService
 } from '@setes/marketing-core';
 import { criarServidor } from './http.js';
 import { armazenamentoLocal } from './midia.js';
@@ -13,6 +13,7 @@ async function main(): Promise<void> {
   const config = z.object({
     CAPTURA_HOST: z.string().trim().min(1).default('127.0.0.1'),
     CAPTURA_PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
+    ORQUESTRADOR_PORT: z.coerce.number().int().min(1).max(65_535).default(3003),
     PROPOSTAS_COM_ARTE: z.enum(['true', 'false']).default('false'),
     TELEGRAM_BOT_TOKEN: z.string().regex(/^\d+:[A-Za-z0-9_-]+$/),
     TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/)
@@ -23,7 +24,13 @@ async function main(): Promise<void> {
     await conferirBanco(pool, { aguardar: true });
     const captura = new CapturaService(new VinculoCanalService(pool), new IdeiaService(pool),
       armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool), arte ? new CarrosselService(pool) : undefined);
-    const server = criarServidor(captura, new Telegram(config.TELEGRAM_BOT_TOKEN), config.TELEGRAM_WEBHOOK_SECRET);
+    const saude = criarSaude({
+      banco: async () => { await pool.query('SELECT 1'); return true; },
+      orquestrador: async () => (await fetch('http://127.0.0.1:' + config.ORQUESTRADOR_PORT + '/health', {
+        signal: AbortSignal.timeout(4000)
+      })).ok
+    }, { limiteMs: 4000, validadeMs: 5000 });
+    const server = criarServidor(captura, new Telegram(config.TELEGRAM_BOT_TOKEN), config.TELEGRAM_WEBHOOK_SECRET, saude);
     await new Promise<void>((ok, erro) => {
       server.once('error', erro);
       server.listen(config.CAPTURA_PORT, config.CAPTURA_HOST, ok);
