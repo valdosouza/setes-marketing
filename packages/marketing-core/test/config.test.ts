@@ -28,6 +28,18 @@ describe('TenantConfigSchema', () => {
     }
   });
 
+  it('traz um tema por semana de 2027 e recusa tema repetido ou fora do plano', () => {
+    const { calendario } = TenantConfigSchema.parse(seed.config);
+    expect(calendario?.map(({ semana }) => semana))
+      .toEqual(Array.from({ length: 52 }, (_, i) => '2027-W' + String(i + 1).padStart(2, '0')));
+    expect(calendario?.every(({ gancho, pilar, conferir }) =>
+      gancho.split(' ').length <= 8 && (pilar === 'fiscal') === Boolean(conferir))).toBe(true);
+    const item = seed.config.calendario[0];
+    for (const invalido of [[item, item], [{ ...item, pilar: 'outro' }], [{ ...item, ciclo: 'Z' }], [{ ...item, semana: '2027-W53' }]]) {
+      expect(() => TenantConfigSchema.parse({ ...seed.config, calendario: invalido })).toThrow();
+    }
+  });
+
   it('recusa pesos que não somam 100%', () => {
     const invalid = structuredClone(seed.config);
     invalid.pilares[0].peso_percentual = 31;

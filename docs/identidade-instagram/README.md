@@ -7,6 +7,7 @@ Referência visual para a etapa de artes: cores, fontes, medidas, os moldes de c
 | `galeria.html` | Abra no navegador para ver todos os moldes |
 | `tokens.json` | Cores nos temas claro e marinho, tipografia, espaços, raios e medidas, cada um com a nota de uso |
 | `tokens.css` | Os mesmos valores como variáveis CSS e classes de texto; é o que as páginas carregam |
+| `carrossel.css` | O desenho do carrossel automático de cinco slides |
 | `moldes.css` | A folha de estilo dos moldes |
 | `moldes/` | Para cada molde, um exemplo em HTML e as regras em Markdown |
 | `exemplo-tamanho-real.html` | Uma capa de carrossel em 1080×1350, sem redução |
@@ -108,6 +109,28 @@ Texto de leitura nunca abaixo de 36 px: `corpo` é o piso. `codigo`, `apoio` e `
 - Tela do ERP só da cópia mascarada, nunca da base de um cliente: sem nome, CNPJ, preço ou produto reais.
 - Sem logo de terceiros (adquirentes, lojas de aplicativo, marcas de cliente) e sem foto de pessoa sem autorização por escrito.
 - Código em até 8 linhas de até 38 caracteres. Mais que isso vira dois slides.
+
+## Carrossel automático
+
+O bot monta cinco slides com `carrossel.css`, a pedido de Valdo em 2027-01-01. Cores, fontes e marca são as desta página. O que muda em relação aos moldes:
+
+- **Assunto:** cada pilar tem cenário, formas e jeito de falar próprios. Selo, numeração, rodapé, fontes e final são iguais em todos, para a Setes ser reconhecida.
+
+| Pilar | Cenário | Lista e comparação | Jeito de falar |
+| --- | --- | --- | --- |
+| `ia` | Conversa: balões e rede de pontos, azul | Balões alternados | Um conceito, um exemplo real e um erro comum |
+| `produto` | Fachada de loja: toldo, vitrine e balcão, verde | Etiquetas | Com o dono da loja, sem termo técnico |
+| `fiscal` | Cupom: papel serrilhado e tracejado, laranja | Linhas de cupom | Com calma: o que olhar e onde corrigir |
+| `bastidores` | Tela de código: barra de janela e calha, roxo | Linhas marcadas na lateral | De desenvolvedor para desenvolvedor |
+| `projeto` | Planta técnica: grade e moldura, amarelo | Etapas numeradas | Escopo, preço, entrega e teste, em passos |
+
+- **Capa:** gancho e figura do tema dentro do cenário do pilar. São 17 figuras planas, em `apps/captura/src/figuras.ts`, entre elas as dos segmentos (doces, pizza, oficina, mercado e caminhão).
+- **Conteúdo:** três slides numerados. O segundo leva a cor do pilar no fundo inteiro. Os tipos são texto, lista de 3 ou 4 itens, comparação ("Em vez de" e "Faça assim") e prompt.
+- **Final:** pergunta e palavra-chave num balão de conversa, com a marca completa no cartão branco.
+- **Rodapé:** símbolo, `@webmastersetes`, trilha de posição e seta, sem faixa.
+- **Texto longo:** a capa tem um tamanho intermediário, e qualquer slide tem um menor, com leitura nunca abaixo de 40 px. Se ainda não couber, a arte é recusada.
+
+Os moldes abaixo seguem valendo para carrossel montado à mão e para Reels.
 
 ## Montagem do carrossel
 

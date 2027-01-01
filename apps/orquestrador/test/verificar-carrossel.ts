@@ -8,6 +8,7 @@ import {
 import { Telegram } from '../../captura/src/telegram.js';
 import { criarServidor } from '../../captura/src/http.js';
 import { criarFila } from '../src/fila.js';
+import { conteudoCarrossel } from './conteudo-carrossel.js';
 
 async function aguardar(condicao: () => Promise<boolean>) {
   const fim = Date.now() + 9000;
@@ -41,9 +42,9 @@ export async function verificarCarrossel(pool: MarketingPool, seed: TenantSeed, 
   let albuns = 0;
   const cliques: string[] = [];
   const pedidosAjuste: string[] = [];
-  const imagens: ImagensCarrossel = [1, 2].map(() => ({
+  const imagens: ImagensCarrossel = [1, 2, 3, 4, 5].map(() => ({
     caminho: context.tenantId + '/' + 'a'.repeat(64) + '.png', sha256: 'a'.repeat(64), largura: 1080, altura: 1350
-  })) as ImagensCarrossel;
+  }));
   const telegram = new Telegram('1:token-simulado', async (url, init) => {
     const metodo = new URL(String(url)).pathname.split('/').at(-1);
     if (metodo === 'sendMediaGroup') {
@@ -51,11 +52,8 @@ export async function verificarCarrossel(pool: MarketingPool, seed: TenantSeed, 
       const body = init?.body as FormData;
       expect(body.get('chat_id')).toBe('390001');
       const media = JSON.parse(String(body.get('media')));
-      expect(media).toEqual([
-        { type: 'photo', media: 'attach://slide0' }, { type: 'photo', media: 'attach://slide1' }
-      ]);
-      expect(body.get('slide0')).toBeInstanceOf(Blob);
-      expect(body.get('slide1')).toBeInstanceOf(Blob);
+      expect(media).toEqual([0, 1, 2, 3, 4].map(n => ({ type: 'photo', media: 'attach://slide' + n })));
+      for (const n of [0, 1, 2, 3, 4]) expect(body.get('slide' + n)).toBeInstanceOf(Blob);
       albuns++;
     } else {
       const body = JSON.parse(String(init?.body));
@@ -75,8 +73,11 @@ export async function verificarCarrossel(pool: MarketingPool, seed: TenantSeed, 
   const servidor = criarServidor(captura, telegram, 'segredo-sintetico');
   const fila = criarFila({
     pool, redis, prefixo: 'carrossel-teste-' + randomUUID(), canal: telegram,
-    arte: { telegram, render: { async criar() { return imagens; },
-      async carregar() { return [Buffer.from('um'), Buffer.from('dois')]; } } },
+    arte: { telegram, render: { async criar(_context, _id, _versao, roteiro) {
+        expect(roteiro.slides).toHaveLength(3);
+        return imagens;
+      },
+      async carregar() { return imagens.map((_, n) => Buffer.from('slide ' + n)); } } },
     somenteArteDaIdeia: ideia.id, atrasoMs: 80, erro: () => undefined,
     provedores: {
       async transcrever() { throw new Error('Áudio fora do teste'); },
@@ -85,7 +86,7 @@ export async function verificarCarrossel(pool: MarketingPool, seed: TenantSeed, 
         if (pedido.ajuste) expect(pedido.anterior?.gancho).toBe('Estoque em dia');
         return { consumo, dados: { gancho: pedido.ajuste ? 'Veja seu estoque' : 'Estoque em dia',
           destaque: pedido.ajuste ? 'estoque' : 'em dia', pergunta: 'Quer ver o estoque?',
-          legenda: 'Mande DEMO no direct.' } };
+          legenda: 'Mande DEMO no direct.', ...conteudoCarrossel } };
       }
     }
   });

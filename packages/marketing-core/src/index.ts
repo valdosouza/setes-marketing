@@ -37,7 +37,7 @@ export { cicloDaSemana, inicioSemanaIso, proximaSemanaIso } from './editorial/ca
 export { transicaoIdeia, transicaoPost, transicaoSemana } from './editorial/estados.js';
 export { IdeiaService, type Ideia, type ClassificarIdeia, type EditarIdeia, type FiltrarIdeias } from './editorial/ideias.js';
 export { PostService, type Post, type PostCompleto, type CriarPost, type EditarPost } from './editorial/posts.js';
-export { SemanaService } from './editorial/semana.js';
+export { SemanaService, type TemaDaSemana } from './editorial/semana.js';
 export { UsoService, DecisaoLogService, type Consumo, type DecisaoIA } from './editorial/uso.js';
 export {
   VinculoCanalService, RecusaCaptura, type CanalMensagem, type ArquivoCanal, type MensagemRecebida, type CliqueCanal
@@ -46,7 +46,7 @@ export { CapturaService, type ArmazenarMidia } from './captura/service.js';
 export { ProcessamentoService, type Tarefa, type TarefaIdeia, type TarefaSemana } from './processamento/service.js';
 export { PropostaService, formatarPropostas, type TarefaProposta } from './editorial/propostas.js';
 export {
-  CarrosselService, textoCarrosselSchema, type RoteiroCarrossel, type PedidoCarrossel,
+  CarrosselService, textoCarrosselSchema, figurasCapa, type FiguraCapa, type SlideConteudo, type RoteiroCarrossel, type PedidoCarrossel,
   type ImagensCarrossel, type TarefaCarrossel, type AcaoCarrossel
 } from './editorial/carrossel.js';
 export {

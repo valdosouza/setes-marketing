@@ -12,6 +12,7 @@ import { criarImagensPublicas, lerImagemPublica } from '../../captura/src/public
 import { Telegram } from '../../captura/src/telegram.js';
 import { criarFila } from '../src/fila.js';
 import { conferirAutorizacoes, criarPublicador } from '../src/publicador.js';
+import { conteudoCarrossel } from './conteudo-carrossel.js';
 
 const conta = '17841400000000001';
 const token = 'token-original-' + 'x'.repeat(20);
@@ -44,7 +45,7 @@ function instagramSimulado(buscar: (caminho: string) => Promise<Response>) {
         const imagem = await buscar(new URL(corpo.image_url).pathname);
         expect([imagem.status, imagem.headers.get('content-type')]).toEqual([200, 'image/jpeg']);
         expect(Buffer.from(await imagem.arrayBuffer())).toEqual(jpeg);
-      } else expect(corpo.children.split(',')).toHaveLength(2);
+      } else expect(corpo.children.split(',')).toHaveLength(5);
       containers.set(id, { situacao: 'IN_PROGRESS', legenda: corpo.caption });
       return Response.json({ id });
     }
@@ -86,7 +87,7 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
   const artes = new CarrosselService(pool);
   const conexoes = new ConexaoService(pool, randomBytes(32).toString('base64'));
   const publicacoes = new PublicacaoService(pool);
-  const imagens = [1, 2].map(() => ({
+  const imagens = [1, 2, 3, 4, 5].map(() => ({
     caminho: context.tenantId + '/' + 'c'.repeat(64) + '.png', sha256: 'c'.repeat(64), largura: 1080, altura: 1350
   })) as ImagensCarrossel;
   const mensagens: { texto: string; botao?: string }[] = [];
@@ -107,11 +108,11 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
   const meta = instagramSimulado((caminho) => fetch(local + caminho));
   const fila = criarFila({
     pool, redis, prefixo: 'publicacao-teste-' + randomUUID(), canal: telegram, atrasoMs: 30, erro: () => undefined,
-    arte: { telegram, render: { async criar() { return imagens; }, async carregar() { return [jpeg, jpeg]; },
-      async paraJpeg() { return [jpeg, jpeg]; } } },
+    arte: { telegram, render: { async criar() { return imagens; }, async carregar() { return Array<Buffer>(5).fill(jpeg); },
+      async paraJpeg() { return Array<Buffer>(5).fill(jpeg); } } },
     publicador: criarPublicador({ conexoes, requisitar: meta.requisitar, intervaloMs: 5,
       imagens: criarImagensPublicas(raiz, 'https://exemplo.test'),
-      render: { async carregar() { return [jpeg, jpeg]; }, async paraJpeg() { return [jpeg, jpeg]; } } }),
+      render: { async carregar() { return Array<Buffer>(5).fill(jpeg); }, async paraJpeg() { return Array<Buffer>(5).fill(jpeg); } } }),
     provedores: { async transcrever() { throw new Error(); }, async classificar() { throw new Error(); } }
   });
   let atualizacao = 1;
@@ -131,7 +132,7 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
     const item = await artes.preparar(context, ref);
     if (item?.etapa !== 'gerar') throw new Error('Esperava gerar a arte');
     expect(await artes.registrarRoteiro(context, ref, item.base,
-      { gancho: 'Nota sem susto', destaque: 'sem susto', pergunta: 'Quer ver?', legenda: legenda + ' Mande NOTA no direct.' },
+      { gancho: 'Nota sem susto', destaque: 'sem susto', pergunta: 'Quer ver?', legenda: legenda + ' Mande NOTA no direct.', ...conteudoCarrossel },
       { job: 'gerar_carrossel', provedor: 'openai', modelo: 'simulado', custo_usd: 0.0001 })).toBe(true);
     await artes.registrarImagens(context, ref, imagens);
     await artes.confirmarEnvio(context, ref, aprovador.id, 2);
@@ -198,7 +199,7 @@ export async function verificarPublicacao(pool: MarketingPool, seed: TenantSeed,
     expect(cliques.at(-1)).toContain('já foi publicada');
 
     // As imagens só ficam no ar enquanto a Meta busca.
-    expect(meta.estado.buscadas).toHaveLength(2);
+    expect(meta.estado.buscadas).toHaveLength(5);
     for (const url of meta.estado.buscadas) expect((await fetch(local + new URL(url).pathname)).status).toBe(404);
     expect(await readdir(join(raiz, 'publico'))).toEqual([]);
 

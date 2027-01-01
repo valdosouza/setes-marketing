@@ -68,7 +68,8 @@ Guarde o token localmente. Para revogá-lo, use
 ## Pedido de quinta-feira
 
 > Monte a semana {semana} com o setes-ideias-mcp. Leia primeiro o plano
-> editorial com plan_get e o calendário com calendar_get_week.
+> editorial com plan_get e o calendário com calendar_get_week. Siga o tema e a
+> pauta da semana e confirme comigo o que vier em conferir.
 > Use as ideias candidatas e preserve os rascunhos existentes. Crie os
 > rascunhos que faltam para o perfil único @webmastersetes e marque a semana como pronta
 > para revisão humana quando todas as posições do plano estiverem preenchidas.

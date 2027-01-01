@@ -71,6 +71,9 @@ async function executarFluxo(client: Client, marca: string) {
   expect((await chamar(client, 'calendar_get_week', { semana: '2026-W44' })).resultado).toMatchObject({
     ciclo: 'A', status: 'aberta', candidatas: [{ id: 3, trecho: 'Consolidação ' + marca }]
   });
+  expect((await chamar(client, 'calendar_get_week', { semana: '2027-W04' })).resultado).toMatchObject({
+    ciclo: 'A', tema: 'A reforma mudou de data', pauta: { pilar: 'fiscal', conferir: expect.stringContaining('1º de março') }
+  });
   expect((await chamar(client, 'week_mark_ready', { semana: '2026-W44' })).erro).toBe(true);
 
   const criado = await chamar(client, 'posts_create_draft', { ...rascunho, ideia_ids: [3], tema: 'Fiscal ' + marca, modelo: 'modelo-teste' });

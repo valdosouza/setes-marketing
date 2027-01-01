@@ -42,8 +42,12 @@ export function inicioSemanaIso(semana: string): number {
   return inicio;
 }
 
-export function cicloDaSemana(rodizio: TenantConfig['rodizio'], semana: string) {
-  const distancia = (inicioSemanaIso(semana) - inicioSemanaIso(rodizio.ancora_semana_iso)) / semanaMs;
+export function cicloDaSemana({ rodizio, calendario }: Pick<TenantConfig, 'rodizio' | 'calendario'>, semana: string) {
+  const inicio = inicioSemanaIso(semana);
+  const planejado = calendario?.find((item) => item.semana === semana)?.ciclo;
+  const doCalendario = rodizio.ciclos.find(({ rotulo }) => rotulo === planejado);
+  if (doCalendario) return doCalendario;
+  const distancia = (inicio - inicioSemanaIso(rodizio.ancora_semana_iso)) / semanaMs;
   const tamanho = rodizio.ciclos.length;
   const ciclo = rodizio.ciclos[((distancia % tamanho) + tamanho) % tamanho];
   if (!ciclo) throw new Error('O rodízio precisa de pelo menos um ciclo');
@@ -54,12 +58,24 @@ function formatoLocal(fuso: string) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: fuso, dateStyle: 'short' });
 }
 
-export function proximaSemanaIso(data: Date, fuso: string): string {
+/** Semana ISO da data no fuso do cliente. `adiante` conta semanas à frente. */
+export function semanaIso(data: Date, fuso: string, adiante = 0): string {
   const dia = new Date(formatoLocal(fuso).format(data) + 'T00:00:00Z');
-  dia.setUTCDate(dia.getUTCDate() + 7 - (dia.getUTCDay() + 6) % 7);
+  dia.setUTCDate(dia.getUTCDate() + 7 * adiante - (dia.getUTCDay() + 6) % 7);
   const ano = new Date(dia.getTime() + 3 * diaMs).getUTCFullYear();
   const numero = 1 + (dia.getTime() - segundaDaPrimeiraSemana(ano)) / semanaMs;
   return ano + '-W' + String(numero).padStart(2, '0');
+}
+
+export const proximaSemanaIso = (data: Date, fuso: string): string => semanaIso(data, fuso, 1);
+
+/** Segunda a domingo, no formato 4/1 a 10/1. */
+export function periodoDaSemana(semana: string): string {
+  const inicio = inicioSemanaIso(semana);
+  return [inicio, inicio + 6 * diaMs].map((instante) => {
+    const dia = new Date(instante);
+    return dia.getUTCDate() + '/' + (dia.getUTCMonth() + 1);
+  }).join(' a ');
 }
 
 export function limitesDoMes(data: Date, fuso: string): { inicio: Date; fim: Date } {

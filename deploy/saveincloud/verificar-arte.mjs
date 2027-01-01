@@ -13,7 +13,12 @@ try {
   const context = { tenantId: 1 };
   const imagens = await render.criar(context, 1, 1, {
     pilar: 'fiscal', serie: 'Nota sem susto', gancho: 'Sua nota voltou? Veja o que conferir antes', destaque: 'Veja o que conferir antes',
-    pergunta: 'Quer ver como funciona na prática?', legenda: 'Exemplo', palavra: 'NOTA'
+    pergunta: 'Quer ver como funciona na prática?', legenda: 'Exemplo', palavra: 'NOTA', figura: 'nota',
+    slides: [
+      { tipo: 'texto', titulo: 'A rejeição já diz o motivo', corpo: 'Leia o código e a mensagem antes de mexer em qualquer cadastro.' },
+      { tipo: 'lista', titulo: 'Antes de emitir, confira', itens: ['Cadastro do cliente', 'Cadastro do produto', 'Natureza da operação'] },
+      { tipo: 'comparacao', titulo: 'Corrija na origem', antes: 'Arrumar só aquela nota', depois: 'Acertar o cadastro' }
+    ]
   });
   const bytes = await render.carregar(context, imagens);
   const jpegs = await render.paraJpeg(bytes);

@@ -5,6 +5,21 @@ const identifierSchema = z.string().trim().min(1);
 export const palavraDirect = z.string().regex(/^[A-Z]{2,20}$/);
 const formatSchema = z.enum(['reel', 'carrossel', 'story', 'trial_reel']);
 
+const semanaIso = z.string().refine((semana) => {
+  try {
+    inicioSemanaIso(semana);
+    return true;
+  } catch {
+    return false;
+  }
+}, 'Semana ISO inválida');
+// Um tema aprovado por semana. Onde há tema, o ciclo dele vale no lugar do rodízio.
+const temaSemanaSchema = z.object({
+  semana: semanaIso, ciclo: identifierSchema, pilar: identifierSchema,
+  tema: z.string().trim().min(1).max(200), gancho: z.string().trim().min(1).max(100),
+  pilula: z.string().trim().min(1).max(200), conferir: z.string().trim().min(1).max(300).optional()
+}).strict();
+
 export const TenantConfigPersistidaSchema = z
   .object({
     schema_version: z.number().int().positive(),
@@ -36,14 +51,7 @@ export const TenantConfigPersistidaSchema = z
       })
     ).min(1),
     rodizio: z.object({
-      ancora_semana_iso: z.string().refine((semana) => {
-        try {
-          inicioSemanaIso(semana);
-          return true;
-        } catch {
-          return false;
-        }
-      }, 'Semana ISO inválida'),
+      ancora_semana_iso: semanaIso,
       ciclos: z.array(
         z.object({
           rotulo: identifierSchema,
@@ -52,6 +60,7 @@ export const TenantConfigPersistidaSchema = z
         })
       ).min(1)
     }),
+    calendario: z.array(temaSemanaSchema).optional(),
     semana_padrao: z.array(
       z.object({
         dia: identifierSchema,
@@ -141,6 +150,12 @@ export const TenantConfigSchema = TenantConfigPersistidaSchema.superRefine((conf
   if (palavrasDaArte.some(({ serie, palavra }) => !config.series.some(({ id }) => id === serie) ||
       !config.palavras_chave.some((item) => item.palavra === palavra))) {
     ctx.addIssue({ code: 'custom', path: ['arte'], message: 'Série ou palavra da arte fora do plano editorial' });
+  }
+  const calendario = config.calendario ?? [];
+  checar('calendario', calendario.map(({ semana }) => semana), 8, true);
+  if (calendario.some(({ ciclo, pilar }) => !config.pilares.some(({ id }) => id === pilar) ||
+      !config.rodizio.ciclos.some(({ rotulo }) => rotulo === ciclo))) {
+    ctx.addIssue({ code: 'custom', path: ['calendario'], message: 'Pilar ou ciclo do calendário fora do plano editorial' });
   }
   const horarios = [config.horarios.montar_semana, ...config.horarios.publicacao];
   if (horarios.some(({ hora }) => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hora))) {

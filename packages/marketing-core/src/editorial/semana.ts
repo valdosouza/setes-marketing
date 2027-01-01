@@ -1,9 +1,10 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { lerConfigAtiva } from '../config/service.js';
 import type { MarketingPool } from '../db/pool.js';
-import { inTenantTransaction, type TenantScopedRepository } from '../db/scoped.js';
+import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
-import { cicloDaSemana, postsCabemNaSemana, proximaSemanaIso } from './calendario.js';
+import type { TenantConfig } from '../config/tenant-config.js';
+import { cicloDaSemana, periodoDaSemana, postsCabemNaSemana, proximaSemanaIso, semanaIso } from './calendario.js';
 import { ideiasComArteAprovada } from './carrossel.js';
 import { transicaoSemana, type SemanaStatus } from './estados.js';
 import { consultarIdeias } from './ideias.js';
@@ -29,19 +30,49 @@ function estadoResumo(semana: Awaited<ReturnType<typeof semanaGravada>>) {
   return 'pendente';
 }
 
+type ItemCalendario = NonNullable<TenantConfig['calendario']>[number];
+
+function detalharTema(config: TenantConfig, item: ItemCalendario) {
+  return {
+    ...item, numero: Number(item.semana.slice(6)), periodo: periodoDaSemana(item.semana),
+    nomePilar: config.pilares.find(({ id }) => id === item.pilar)?.nome ?? item.pilar,
+    serieCarrossel: config.series.find(({ pilar_id, formato }) => pilar_id === item.pilar && formato === 'carrossel')?.nome
+  };
+}
+export type TemaDaSemana = ReturnType<typeof detalharTema>;
+
 export class SemanaService {
   constructor(private readonly pool: MarketingPool) {}
+
+  /** Temas do calendário para esta semana e a próxima. */
+  async temasAtuais(context: TenantContext, agora = new Date()): Promise<TemaDaSemana[]> {
+    const { config, fuso } = await lerConfigAtiva(new TenantScopedRepository(this.pool, context));
+    const chaves = [semanaIso(agora, fuso), proximaSemanaIso(agora, fuso)];
+    return (config.calendario ?? []).filter(({ semana }) => chaves.includes(semana)).map((item) => detalharTema(config, item));
+  }
+
+  /** Tema pelo número da semana, a partir da semana atual. */
+  async tema(context: TenantContext, numero: number, agora = new Date()): Promise<TemaDaSemana | undefined> {
+    const { config, fuso } = await lerConfigAtiva(new TenantScopedRepository(this.pool, context));
+    const atual = semanaIso(agora, fuso);
+    const item = (config.calendario ?? []).filter(({ semana }) => semana >= atual && Number(semana.slice(6)) === numero)
+      .sort((a, b) => a.semana.localeCompare(b.semana))[0];
+    return item && detalharTema(config, item);
+  }
 
   obter(context: TenantContext, semana?: string, agora = new Date()) {
     return inTenantTransaction(this.pool, context, async (db) => {
       const ativa = await lerConfigAtiva(db);
       const chave = semana ?? proximaSemanaIso(agora, ativa.fuso);
-      const ciclo = cicloDaSemana(ativa.config.rodizio, chave);
+      const ciclo = cicloDaSemana(ativa.config, chave);
+      const planejado = ativa.config.calendario?.find((item) => item.semana === chave);
       const gravada = await semanaGravada(db, chave);
       const candidatas = await consultarIdeias(db, { status: 'classificada', limite: 15 }, ciclo.pilares_foco, true);
       const comArte = await ideiasComArteAprovada(db);
       return {
-        semana: chave, ciclo: ciclo.rotulo, tema: gravada?.theme ?? ciclo.nome,
+        semana: chave, ciclo: ciclo.rotulo, tema: gravada?.theme ?? planejado?.tema ?? ciclo.nome,
+        pauta: planejado ? { pilar: planejado.pilar, gancho: planejado.gancho, pilula_ia: planejado.pilula,
+          conferir: planejado.conferir ?? null } : null,
         status: gravada?.status ?? 'aberta',
         resumo_status: estadoResumo(gravada),
         posts: await listarPostsDaSemana(db, chave),
@@ -55,7 +86,7 @@ export class SemanaService {
   ): Promise<{ ok: true }> {
     return inTenantTransaction(this.pool, context, async (db) => {
       const ativa = await lerConfigAtiva(db);
-      const ciclo = cicloDaSemana(ativa.config.rodizio, semana);
+      const ciclo = cicloDaSemana(ativa.config, semana);
       const atual = await semanaGravada(db, semana);
       if (reenviarResumo) {
         if (estadoResumo(atual) !== 'falhou') throw new Error('A semana precisa ter um resumo com falha');

@@ -3,6 +3,7 @@ import {
   CarrosselService, IdeiaService, PostService, PropostaService, SemanaService, TenantAdminService, TenantScopedRepository,
   VinculoCanalService, type ImagensCarrossel, type MarketingPool, type TenantSeed
 } from '@setes/marketing-core';
+import { conteudoCarrossel } from './conteudo-carrossel.js';
 
 // Liga o post à versão exata da arte aprovada e protege o conteúdo contra uma segunda cópia.
 export async function verificarArteNoPost(pool: MarketingPool, seed: TenantSeed) {
@@ -36,7 +37,8 @@ export async function verificarArteNoPost(pool: MarketingPool, seed: TenantSeed)
     const item = await artes.preparar(context, ref);
     if (item?.etapa !== 'gerar') throw new Error('Esperava gerar a arte');
     expect(item.base).toEqual({ pilar: 'fiscal', serie: 'Nota sem susto', serie_id: 'nota_sem_susto', palavra: 'NOTA' });
-    expect(await artes.registrarRoteiro(context, ref, item.base, texto, consumo)).toBe(true);
+    expect(await artes.registrarRoteiro(context, ref, item.base, texto, consumo)).toBe(false);
+    expect(await artes.registrarRoteiro(context, ref, item.base, { ...texto, ...conteudoCarrossel }, consumo)).toBe(true);
     expect(await artes.registrarImagens(context, ref, imagens)).toBe(true);
     expect(await artes.confirmarEnvio(context, ref, aprovador!.id, 2)).toBe(true);
     await artes.finalizar(context, ref, false);
@@ -61,6 +63,9 @@ export async function verificarArteNoPost(pool: MarketingPool, seed: TenantSeed)
   const comArte = { semana: '2026-W44', dia: 'quarta', formato: 'carrossel' as const, tema: 'Nota', ideia_ids: [primeira],
     arte_ideia_id: primeira };
   await expect(posts.criarRascunho(context, comArte)).rejects.toThrow('A ideia não tem arte aprovada');
+  // Uma arte do formato antigo, com capa e slide final, continua valendo.
+  await db.execute("UPDATE tb_idea_carousel SET script_json = JSON_REMOVE(script_json, '$.slides', '$.figura') " +
+    'WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND version = 3', { id: primeira });
   expect(await artes.decidir(aprovador, { id: primeira, revisao: 3 }, 'aprovar')).toMatchObject({ mensagem: 'Arte aprovada.' });
   expect((await semanas.obter(context, '2026-W44')).candidatas).toMatchObject([{ id: primeira, arteAprovada: true }]);
   await expect(posts.criarRascunho(context, { ...comArte, legenda: 'Outra legenda' })).rejects.toThrow(/vêm da arte aprovada/);
@@ -92,6 +97,20 @@ export async function verificarArteNoPost(pool: MarketingPool, seed: TenantSeed)
   await expect(posts.editar(context, manual.id, { arte_ideia_id: primeira })).rejects.toThrow(/vinculada ao post/);
   expect(await posts.editar(context, manual.id, { arte_ideia_id: segunda }))
     .toMatchObject({ ...esperado, arte: { ideia_id: segunda, versao: 1 }, tema: 'Manual' });
+
+  // O texto aprovado na proposta não muda: a geração só acrescenta a figura e os slides do meio.
+  const terceira = await novaIdeia();
+  await db.execute('INSERT INTO tb_idea_proposal (tb_tenant_id, tb_idea_id, status, options_json, chosen_option, created_at, updated_at) ' +
+    "VALUES (:tb_tenant_id, :id, 'aprovada', :opcoes, 'B', UTC_TIMESTAMP(), UTC_TIMESTAMP())", { id: terceira, opcoes: JSON.stringify([
+    { gancho: 'Opção A', texto: 'A', legenda: 'A' }, { gancho: 'Confira o cadastro antes', texto: 'B', legenda: 'Legenda aprovada' }]) });
+  expect(await artes.solicitar(aprovador, terceira, true, 'Qual erro aparece aí?')).toContain('Solicitei');
+  const daProposta = { id: terceira, revisao: 1 };
+  const aGerar = await artes.preparar(context, daProposta);
+  if (aGerar?.etapa !== 'gerar') throw new Error('Esperava gerar os slides');
+  const aprovado = { gancho: 'Confira o cadastro antes', pergunta: 'Qual erro aparece aí?', legenda: 'Legenda aprovada' };
+  expect(aGerar.pedido.aprovado).toEqual(aprovado);
+  expect(await artes.registrarRoteiro(context, daProposta, aGerar.base, { ...texto, ...conteudoCarrossel }, consumo)).toBe(true);
+  expect(await artes.preparar(context, daProposta)).toMatchObject({ etapa: 'renderizar', roteiro: { ...aprovado, ...conteudoCarrossel } });
 
   // O banco recusa sozinho estado inventado, referência inexistente e vínculo incompleto.
   const alvo = ' WHERE tb_tenant_id = :tb_tenant_id AND id = ' + manual.id;

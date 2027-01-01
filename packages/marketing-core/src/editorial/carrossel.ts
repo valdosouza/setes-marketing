@@ -12,31 +12,56 @@ import { motivoDaRecusa } from './recusa.js';
 
 const textoSlide = z.string().trim().min(1).max(100)
   .refine(texto => texto.split(/\s+/u).length <= 8 && !/[\p{Extended_Pictographic}\r\n]/u.test(texto));
+const semEmoji = (texto: string) => !/\p{Extended_Pictographic}/u.test(texto);
+const texto = (caracteres: number, palavras: number) => z.string().trim().min(1).max(caracteres)
+  .refine(valor => semEmoji(valor) && valor.split(/\s+/u).length <= palavras);
+const titulo = texto(60, 8);
+const slideSchema = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('texto'), titulo, corpo: texto(220, 35) }).strict(),
+  z.object({ tipo: z.literal('lista'), titulo, itens: z.array(texto(44, 7)).min(3).max(4) }).strict(),
+  z.object({ tipo: z.literal('comparacao'), titulo, antes: texto(90, 14), depois: texto(90, 14) }).strict(),
+  z.object({ tipo: z.literal('prompt'), titulo, prompt: texto(260, 45) }).strict()
+]);
+export const figurasCapa = [
+  'nota', 'calendario', 'conversa', 'codigo', 'celular', 'estoque', 'grafico', 'migracao', 'contrato',
+  'doces', 'pizza', 'oficina', 'mercado', 'caminhao', 'maquininha', 'nuvem', 'grafo'
+] as const;
+const conteudo = { figura: z.enum(figurasCapa), slides: z.array(slideSchema).length(3) };
+const conteudoSchema = z.object(conteudo);
 const campos = {
   gancho: textoSlide, destaque: textoSlide, pergunta: textoSlide, legenda: z.string().trim().min(1).max(1500)
 };
 function conferirDestaque(roteiro: { gancho: string; destaque: string }) {
   return roteiro.gancho.includes(roteiro.destaque);
 }
-export const textoCarrosselSchema = z.object(campos).strict().refine(conferirDestaque);
+// A IA às vezes escreve o destaque diferente do gancho. O fim do gancho vira o destaque, sem perder a geração.
+export const textoCarrosselSchema = z.object({ ...campos, ...conteudo }).strict().transform(texto =>
+  conferirDestaque(texto) ? texto : { ...texto, destaque: texto.gancho.match(/\S+(?:\s+\S+)?$/u)?.[0] ?? texto.gancho });
 const roteiroSchema = z.object({
   ...campos, pilar: z.string().min(1).max(30), serie: z.string().min(1).max(70), serie_id: z.string().min(1).max(60).optional(),
-  palavra: palavraDirect
+  palavra: palavraDirect,
+  // As artes anteriores aos cinco slides não têm estes dois campos.
+  figura: conteudo.figura.optional(), slides: conteudo.slides.optional()
 }).strict().refine(conferirDestaque);
 
 const imagemSchema = z.object({
   caminho: z.string().regex(/^\d+\/[a-f0-9]{64}\.png$/),
   sha256: z.string().regex(/^[a-f0-9]{64}$/), largura: z.literal(1080), altura: z.literal(1350)
 });
-const imagensSchema = z.tuple([imagemSchema, imagemSchema]);
+// Duas imagens nas artes antigas, cinco nas atuais. O Instagram e o Telegram aceitam até dez.
+const imagensSchema = z.array(imagemSchema).min(2).max(10);
 const progressoSchema = z.record(z.union([z.literal(1), z.literal(2)])).nullable();
 
 export type RoteiroCarrossel = z.infer<typeof roteiroSchema>;
+export type FiguraCapa = (typeof figurasCapa)[number];
+export type SlideConteudo = z.infer<typeof slideSchema>;
 export type ImagensCarrossel = z.infer<typeof imagensSchema>;
 export type TarefaCarrossel = { tipo: 'gerar_carrossel'; tenant_id: number; id: number; revisao: number };
 export type AcaoCarrossel = 'aprovar' | 'ajustar' | 'descartar';
 export type PedidoCarrossel = {
-  ideia: string; voz: string; serie: string; palavra: string; ajuste: string | null; anterior: RoteiroCarrossel | null;
+  ideia: string; voz: string; pilar: string; serie: string; palavra: string; ajuste: string | null; anterior: RoteiroCarrossel | null;
+  /** Texto já aprovado na proposta. A geração só acrescenta a figura e os slides do meio. */
+  aprovado: Pick<RoteiroCarrossel, 'gancho' | 'pergunta' | 'legenda'> | null;
 };
 
 type Estado = 'pendente' | 'pronta' | 'enviada' | 'ajustando' | 'aprovada' | 'descartada' | 'substituida' | 'falhou';
@@ -98,8 +123,8 @@ export async function lerVersaoDaArte(db: TenantScopedRepository, id: number) {
 }
 
 export function lerRoteiroDaArte(json: unknown) {
-  const { gancho, destaque, pergunta, legenda, palavra } = roteiroSchema.parse(json);
-  return { roteiro: { gancho, destaque, pergunta }, legenda, palavra_chave: palavra };
+  const { gancho, destaque, pergunta, legenda, palavra, slides } = roteiroSchema.parse(json);
+  return { roteiro: { gancho, destaque, pergunta, ...(slides ? { slides } : {}) }, legenda, palavra_chave: palavra };
 }
 
 export async function ideiasComArteAprovada(db: TenantScopedRepository): Promise<Set<number>> {
@@ -197,7 +222,7 @@ export class CarrosselService {
         return { etapa: 'entregar', roteiro, imagens: imagensSchema.parse(atual.images_json),
           destinos: destinos.map(d => ({ id: d.id, chat: d.chat_id, progresso: progresso[d.id] ?? 0 })) } as const;
       }
-      if (roteiro) return { etapa: 'renderizar', roteiro } as const;
+      if (roteiro?.slides) return { etapa: 'renderizar', roteiro } as const;
       const { config } = await lerConfigAtiva(db);
       const base = editorial(config, ideia);
       if (!base) return { etapa: 'obsoleta' } as const;
@@ -208,8 +233,9 @@ export class CarrosselService {
       );
       const pedido: PedidoCarrossel = {
         ideia: ideia.transcription ?? ideia.content ?? ideia.summary ?? '', voz: config.voz.perfil_markdown,
-        serie: base.serie, palavra: base.palavra, ajuste: atual.adjustment,
-        anterior: anteriores[0] ? roteiroSchema.parse(anteriores[0].script_json) : null
+        pilar: base.pilar, serie: base.serie, palavra: base.palavra, ajuste: atual.adjustment,
+        anterior: anteriores[0] ? roteiroSchema.parse(anteriores[0].script_json) : null,
+        aprovado: roteiro && { gancho: roteiro.gancho, pergunta: roteiro.pergunta, legenda: roteiro.legenda }
       };
       return { etapa: 'gerar', base, pedido } as const;
     });
@@ -219,14 +245,25 @@ export class CarrosselService {
     dados: unknown, consumo: Consumo) {
     return inTenantTransaction(this.pool, context, async db => {
       await gravarUso(db, consumo);
-      const parse = textoCarrosselSchema.safeParse(dados);
-      const resultado = parse.success && new RegExp('\\b' + base.palavra + '\\b', 'iu').test(parse.data.legenda) &&
-        /\bdirect\b/iu.test(parse.data.legenda) && !/\bcomente\b/iu.test(parse.data.legenda);
-      if (!resultado || !parse.success) return false;
+      const atual = await ultimo(db, ref.id);
+      if (!atual || atual.version !== ref.revisao || atual.status !== 'pendente') return false;
+      let roteiro: RoteiroCarrossel;
+      if (atual.script_json !== null) {
+        // O texto aprovado na proposta fica como está. Da geração só entram a figura e os slides do meio.
+        const aprovado = roteiroSchema.parse(atual.script_json);
+        const parse = conteudoSchema.safeParse(dados);
+        if (aprovado.slides || !parse.success) return false;
+        roteiro = { ...aprovado, ...parse.data };
+      } else {
+        const parse = textoCarrosselSchema.safeParse(dados);
+        if (!parse.success || !new RegExp('\\b' + base.palavra + '\\b', 'iu').test(parse.data.legenda) ||
+          !/\bdirect\b/iu.test(parse.data.legenda) || /\bcomente\b/iu.test(parse.data.legenda)) return false;
+        roteiro = { ...base, ...parse.data };
+      }
       const [mudou] = await db.execute<ResultSetHeader>(
         "UPDATE tb_idea_carousel SET script_json = :roteiro, updated_at = UTC_TIMESTAMP() WHERE " + filtro +
-        " AND status = 'pendente' AND script_json IS NULL",
-        { ...parametros(ref), roteiro: JSON.stringify(roteiroSchema.parse({ ...base, ...parse.data })) }
+        " AND status = 'pendente'",
+        { ...parametros(ref), roteiro: JSON.stringify(roteiroSchema.parse(roteiro)) }
       );
       if (mudou.affectedRows === 1) await gravarDecisao(db, { job: 'gerar_carrossel', entidade: 'ideia',
         entidade_id: ref.id, modelo: consumo.modelo, dados: { versao: ref.revisao, serie: base.serie } });

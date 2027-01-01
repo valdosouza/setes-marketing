@@ -16,6 +16,8 @@ export function renderizarPlano({ config, fuso, version }: ConfigAtiva): string 
     '## Rodízio\nSemana inicial ' + config.rodizio.ancora_semana_iso + '\n' +
       config.rodizio.ciclos.map(({ rotulo, nome, pilares_foco }) =>
         '- ' + rotulo + ' · ' + nome + ' · ' + pilares_foco.join(', ')).join('\n'),
+    config.calendario?.length ? '## Calendário\n' + config.calendario.map(({ semana, ciclo, pilar, tema }) =>
+      '- ' + semana + ' · ' + ciclo + ' · ' + pilar + ' · ' + tema).join('\n') : '',
     '## Semana-padrão\n' + config.semana_padrao.map(({ dia, formatos, papel }) =>
       '- ' + dia + ' · ' + formatos.join(' ou ') + ' · ' + papel).join('\n'),
     '## Palavras-chave\n' + config.palavras_chave.map(({ palavra, destino }) => '- ' + palavra + ' · ' + destino).join('\n'),

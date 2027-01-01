@@ -130,7 +130,7 @@ export function criarMcp(pool: MarketingPool, autorizar: Autorizar) {
     z.object({ id: idEditorial, modelo: modeloMcp }).strict(), false,
     async (ctx, { id, modelo }) => ({ dados: await posts.descartar(ctx, id, { modelo }) }));
 
-  registrar('calendar_get_week', 'Veja o ciclo, os rascunhos e até 15 ideias candidatas. O padrão é a próxima semana.',
+  registrar('calendar_get_week', 'Veja o ciclo, o tema e a pauta aprovada, os rascunhos e até 15 ideias candidatas. O padrão é a próxima semana. Se a pauta trouxer conferir, resolva isso com o usuário antes de escrever.',
     z.object({ semana: semana.optional() }).strict(), true, async (ctx, args) => {
       const { candidatas, ...agenda } = await calendario.obter(ctx, args.semana);
       return { dados: { ...agenda, candidatas: candidatas.map((ideia) => ({

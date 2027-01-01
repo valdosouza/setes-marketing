@@ -69,6 +69,20 @@ export async function verificarMigracao0007(pool: Pool, origem: string, config: 
     expect(await configs()).toEqual([null, null]);
     expect(await migrateUp(pool, migracoes)).toBe(1);
     expect(await migrateDown(pool, migracoes, true)).toBe(7);
+
+    // A 0009 leva à Setes já cadastrada o mesmo calendário do seed, sem tocar nos outros clientes.
+    await migrateUp(pool, migracoes);
+    await pool.query(`INSERT INTO tb_tenant (id, name, slug, created_at, updated_at) VALUES
+      (1, 'Setes', 'setes', ${datas}), (2, 'Outro', 'outro', ${datas})`);
+    await pool.query(`INSERT INTO tb_tenant_config (tb_tenant_id, version, config_json, created_at, updated_at)
+      VALUES (1, 1, ?, ${datas}), (2, 1, ?, ${datas})`, Array(2).fill(JSON.stringify({ ...config, calendario: undefined })));
+    const calendarios = async () => (await pool.query<RowDataPacket[]>(
+      "SELECT config_json->'$.calendario' AS temas FROM tb_tenant_config ORDER BY tb_tenant_id"))[0].map((row) => row.temas);
+    expect(await migrateUp(pool, origem)).toBe(2);
+    expect(await calendarios()).toEqual([(config as { calendario: unknown }).calendario, null]);
+    expect(await migrateDown(pool, origem)).toBe(1);
+    expect(await calendarios()).toEqual([null, null]);
+    expect(await migrateDown(pool, origem, true)).toBe(8);
   } finally {
     await rm(anteriores, { recursive: true, force: true });
     await rm(migracoes, { recursive: true, force: true });

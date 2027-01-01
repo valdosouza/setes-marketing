@@ -66,14 +66,14 @@ export class Telegram implements CanalMensagem {
     await this.chamar('sendMessage', { chat_id: chat, text: texto });
   }
 
-  async enviarAlbum(chat: string, imagens: readonly [Uint8Array, Uint8Array]): Promise<void> {
+  async enviarAlbum(chat: string, imagens: readonly Uint8Array[]): Promise<void> {
     const form = new FormData();
     form.append('chat_id', chat);
     form.append('media', JSON.stringify(imagens.map((_, n) => ({ type: 'photo', media: 'attach://slide' + n }))));
     imagens.forEach((bytes, n) => {
       form.append('slide' + n, new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'slide-' + (n + 1) + '.png');
     });
-    await this.chamar('sendMediaGroup', form, 25_000);
+    await this.chamar('sendMediaGroup', form, 40_000);
   }
 
   async enviarDecisoes(chat: string, texto: string, id: number, versao: number): Promise<void> {

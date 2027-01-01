@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { hashSecret } from '../src/crypto.js';
 import { migrateDown, migrateUp } from '../src/db/migrations.js';
 import { inTransaction, TenantScopedRepository } from '../src/db/scoped.js';
@@ -46,10 +46,10 @@ beforeAll(async () => {
   );
   expect(existing).toHaveLength(0);
   await verificarMigracao0007(pool, dbPath('migrations'), (await loadTenantSeed(dbPath('seeds/tenant-setes.json'))).config);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(8);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(9);
   expect(await migrateUp(pool, dbPath('migrations'))).toBe(0);
-  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(8);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(8);
+  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(9);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(9);
 }, 60_000);
 
 afterAll(async () => { await pool?.end(); });
@@ -64,7 +64,8 @@ async function verificarCaptura() {
   const dbB = new TenantScopedRepository(pool, b);
   const ideias = new IdeiaService(pool);
   const vinculos = new VinculoCanalService(pool);
-  const captura = new CapturaService(vinculos, ideias, armazenamentoLocal(root));
+  const captura = new CapturaService(vinculos, ideias, armazenamentoLocal(root),
+    undefined, undefined, undefined, new SemanaService(pool));
   const respostas = new Map<string, string>();
   const baixados: string[] = [];
   const telegram = new Telegram('1:token-de-teste', async (url, init) => {
@@ -171,6 +172,24 @@ async function verificarCaptura() {
     await comando(chatA, 23, '/ideias');
     expect(respostas.get(String(chatA))?.split('\n')).toHaveLength(5);
     expect(respostas.get(String(chatA))).not.toContain('Ideia privada B');
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-20T12:00:00Z') });
+    try {
+      await comando(chatB, 30, '/semana');
+      expect(respostas.get(String(chatB))).toMatch(/^Semana 3 \(18\/1 a 24\/1\)[\s\S]*\n\nSemana 4 \(25\/1 a 31\/1\)[\s\S]*Confira antes[\s\S]*\/tema 4$/);
+      await comando(chatB, 31, '/tema 1');
+      expect(respostas.get(String(chatB))).toBe('Não há tema no calendário para a semana 1.');
+      await comando(chatB, 32, '/tema 7');
+      expect(respostas.get(String(chatB))).toMatch(/^anotado #2 · Escopo antes do preço\nEste assunto ainda não tem série/);
+      await comando(chatB, 33, '/tema 5');
+      await comando(chatB, 33, '/tema 5');
+      expect(respostas.get(String(chatB))).toMatch(/^anotado #3 [\s\S]*\/gerar 3\.$/);
+      expect((await ideias.obter(b, 3)).texto).toContain('Série: Legado com IA\nTema: IA lendo código Delphi antigo');
+      expect(await ideias.listar(b)).toHaveLength(3);
+      await comando(chatB, 34, '/descartar 2');
+      await comando(chatB, 35, '/descartar 3');
+    } finally {
+      vi.useRealTimers();
+    }
     await comando(chatC, 24, '/descartar 1');
     expect(respostas.get(String(chatC))).toBe('Ideia não encontrada.');
     await comando(chatA, 25, '/descartar 1');
@@ -178,11 +197,11 @@ async function verificarCaptura() {
     const [outra] = await dbB.execute<RowDataPacket[]>(
       'SELECT id, status FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id'
     );
-    expect(outra).toEqual([{ id: 1, status: 'capturada' }]);
+    expect(outra).toEqual([{ id: 1, status: 'capturada' }, { id: 2, status: 'descartada' }, { id: 3, status: 'descartada' }]);
     await admin.setConfig(b, { ...seed.config, limites: { ...seed.config.limites, ideias_mes: 1 } });
     expect(await comando(chatB, 27, 'Acima do limite')).toBe(200);
     expect(respostas.get(String(chatB))).toMatch(/Limite mensal/);
-    expect(await ideias.listar(b)).toHaveLength(1);
+    expect(await ideias.listar(b)).toHaveLength(3);
     await admin.suspend(a);
     expect(await comando(chatA, 26, 'Mensagem após suspensão')).toBe(200);
     expect(respostas.get(String(chatA))).toContain('/vincular');

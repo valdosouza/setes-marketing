@@ -24,13 +24,13 @@ Consulte os manifests e o lockfile para as versões resolvidas. A imagem do Comp
 | [Captura](../apps/captura/src/http.ts) | Webhook, adaptação do Telegram, comandos, captura privada e ações de revisão |
 | [Orquestrador](../apps/orquestrador/src/fila.ts) | Agenda tarefas persistidas, transcreve, classifica, gera propostas ou carrosséis e envia notificações |
 | [MCP de ideias](../mcps/ideias/src/server.ts) | Onze ferramentas de ideias, posts, calendário e plano, mais um recurso editorial. O cliente MCP conduz a sessão de rascunhos |
-| [Renderer de arte](../apps/captura/src/arte.ts) | Renderiza capa e slide final em PNG 1080 × 1350 com identidade, fontes e logos locais |
+| [Renderer de arte](../apps/captura/src/arte.ts) | Renderiza capa, três slides de conteúdo e slide final em PNG 1080 × 1350 com identidade, fontes e logos locais |
 
 ## Fluxos
 
 - **Captura.** O Telegram entrega texto, voz, áudio ou foto a `POST /telegram/webhook`. A captura resolve o vínculo do chat, grava a ideia no MySQL e salva anexos na pasta de mídia do cliente. O orquestrador lê trabalhos pendentes e usa a fila BullMQ para transcrição e classificação. A regra de catálogo da configuração ativa é aplicada antes de gravar.
 - **Semana editorial.** O cliente MCP consulta ideias, plano e calendário, cria ou edita rascunhos e marca a semana pronta para revisão. O calendário respeita fuso e rodízio do cliente. A cota mensal conta ideias criadas no mês local, inclusive descartadas. A cota semanal conta os posts ativos da semana. O worker entrega o resumo no Telegram e registra o progresso por destinatário e bloco. [Guia semanal](montar-semana.md).
-- **Revisão.** Com a arte habilitada, a fila gera o roteiro com o provedor configurado ou reaproveita uma proposta textual aprovada via `/arte`. O Chromium gera dois PNGs. O bot envia o álbum e depois a legenda com três botões. Ajustar registra a mudança solicitada e abre outra versão. Aprovar e descartar registram a decisão sobre a versão indicada. O caminho de duas opções de texto segue disponível com a arte desabilitada. [Uso no Telegram](../README.md#carrossel-no-telegram).
+- **Revisão.** Com a arte habilitada, a fila gera o roteiro com o provedor configurado ou reaproveita uma proposta textual aprovada via `/arte`. O texto aprovado na proposta não muda: a geração só acrescenta a figura e os slides do meio. O Chromium gera cinco PNGs. O bot envia o álbum e depois a legenda com três botões. Ajustar registra a mudança solicitada e abre outra versão. Aprovar e descartar registram a decisão sobre a versão indicada. O caminho de duas opções de texto segue disponível com a arte desabilitada. [Uso no Telegram](../README.md#carrossel-no-telegram).
 
 - **Publicação.** Com o Instagram ligado, a arte aprovada ganha o botão **Publicar agora**. O worker converte os PNGs para JPEG, expõe as imagens por instantes em `/publico/` na captura e publica o carrossel uma vez só. [Uso, ligação da conta e garantias](publicar-instagram.md).
 

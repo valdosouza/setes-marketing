@@ -36,7 +36,7 @@ O worker confere a autorização no início e a cada seis horas. Mesmo sem prazo
 ## Como funciona
 
 - O pedido fica em `tb_idea_carousel_publication`, com uma linha por versão da arte. Só a confirmação do Instagram muda o estado para `publicada`. A ideia passa a `usada` e o post da semana ligado àquela versão passa a `publicado`.
-- O worker confere o hash do PNG aprovado, converte para JPEG e expõe as duas imagens em `/publico/<nome sorteado>.jpg`. Elas são apagadas assim que a Meta termina de buscar, e a captura recusa as que tiverem mais de uma hora.
+- O worker confere o hash do PNG aprovado, converte para JPEG e expõe as imagens em `/publico/<nome sorteado>.jpg`. Elas são apagadas assim que a Meta termina de buscar, e a captura recusa as que tiverem mais de uma hora.
 - Antes de repetir um envio, o worker consulta o anterior. Se consta publicado, só registra e avisa. Um envio novo só é preparado quando a Meta informa que o anterior venceu ou falhou.
 - O token não aparece em log nem em mensagem de erro.
 

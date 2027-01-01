@@ -38,6 +38,10 @@ Use `/ideias` para ler as últimas cinco ideias, `/urgente TEXTO` para registrar
 uma ideia urgente e `/descartar ID` para descartá-la. O papel aprovador acessa
 as ideias do cliente. O papel colaborador acessa as próprias ideias.
 
+Use `/semana` para ver o tema desta semana e o da próxima no calendário do cliente,
+e `/tema NÚMERO` para transformar o tema numa ideia. Ela segue o caminho das outras:
+classificação, `/gerar ID`, revisão e aprovação.
+
 ## Carrossel no Telegram
 
 Com as migrações aplicadas até a `0007`, defina `PROPOSTAS_COM_ARTE=true` no `.env` da
@@ -53,7 +57,7 @@ Registre o webhook com `allowed_updates` contendo `message` e `callback_query`.
 - Use `/gerar ID` em uma ideia classificada para gerar um roteiro novo. Se
   `GERAR_PROPOSTAS_AUTOMATICAMENTE=true`, novos textos e áudios também geram
   o carrossel após a classificação.
-- O bot envia capa e slide final, depois a legenda com **Aprovar**, **Ajustar**
+- O bot envia os cinco slides, depois a legenda com **Aprovar**, **Ajustar**
   e **Descartar**. Ao tocar em **Ajustar**, responda à pergunta do bot com a
   alteração desejada. Também vale `/ajuste ID-VERSÃO TEXTO`.
 - Os PNGs originais de 1080 × 1350 ficam na mídia local do cliente. O layout

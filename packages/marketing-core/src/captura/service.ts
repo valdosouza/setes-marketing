@@ -2,6 +2,7 @@ import type { AcaoCarrossel, CarrosselService } from '../editorial/carrossel.js'
 import type { PublicacaoService } from '../editorial/publicacao.js';
 import type { PropostaService } from '../editorial/propostas.js';
 import { IdeiaService } from '../editorial/ideias.js';
+import type { SemanaService, TemaDaSemana } from '../editorial/semana.js';
 import { LimiteIdeiasAtingido } from '../editorial/uso.js';
 import type { TenantContext } from '../tenant/context.js';
 import {
@@ -26,6 +27,17 @@ function lerReferencia(texto: string | undefined) {
   return id && revisao && partes?.length === 2 ? { id, revisao } : undefined;
 }
 
+function mostrarTema(tema: TemaDaSemana) {
+  return ['Semana ' + tema.numero + ' (' + tema.periodo + ') · ' + tema.nomePilar, 'Tema: ' + tema.tema,
+    'Capa sugerida: ' + tema.gancho, 'Pílula de IA: ' + tema.pilula,
+    ...(tema.conferir ? ['Confira antes de publicar: ' + tema.conferir] : []),
+    'Para criar a ideia: /tema ' + tema.numero].join('\n');
+}
+function textoDoTema(tema: TemaDaSemana) {
+  return ['Pilar: ' + tema.nomePilar, ...(tema.serieCarrossel ? ['Série: ' + tema.serieCarrossel] : []),
+    'Tema: ' + tema.tema, 'Gancho sugerido para a capa: ' + tema.gancho].join('\n');
+}
+
 const acoesCarrossel = new Map<string, AcaoCarrossel>([
   ['aprovar', 'aprovar'], ['ajustar', 'ajustar'], ['descartar', 'descartar']
 ]);
@@ -37,7 +49,8 @@ export class CapturaService {
     private readonly armazenar: ArmazenarMidia,
     private readonly propostas?: PropostaService,
     private readonly carrosseis?: CarrosselService,
-    private readonly publicacoes?: PublicacaoService
+    private readonly publicacoes?: PublicacaoService,
+    private readonly semanas?: SemanaService
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -166,12 +179,30 @@ export class CapturaService {
         return this.propostas.aprovar(vinculo, id, revisao, escolha);
       }
     }
+    if (comando === '/semana' && this.semanas) {
+      const temas = await this.semanas.temasAtuais(vinculo.context);
+      return temas.length ? temas.map(mostrarTema).join('\n\n') : 'Não há tema no calendário para esta semana nem para a próxima.';
+    }
+    if (comando === '/tema' && this.semanas) {
+      const numero = numeroPositivo(argumentos[0]);
+      if (!numero || argumentos.length !== 1) return 'Use /tema NÚMERO. Veja o número em /semana.';
+      const tema = await this.semanas.tema(vinculo.context, numero);
+      if (!tema) return 'Não há tema no calendário para a semana ' + numero + '.';
+      const id = await this.ideias.capturar(vinculo, canal.nome, {
+        chave: mensagem.chat + ':' + mensagem.id, tipo: 'texto', texto: textoDoTema(tema), urgente: false
+      });
+      return ['anotado #' + id + ' · ' + tema.tema,
+        ...(tema.serieCarrossel ? ['Quando ela aparecer como classificada em /ideias, use /gerar ' + id + '.']
+          : ['Este assunto ainda não tem série de carrossel. A ideia fica guardada, sem arte.']),
+        ...(tema.conferir ? ['Confira antes de publicar: ' + tema.conferir] : [])].join('\n');
+    }
     if (comando && comando !== '/urgente') {
-      if (this.carrosseis) return 'Comandos: /ideias, /gerar ID, /arte ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
+      const daSemana = this.semanas ? '/semana, /tema NÚMERO, ' : '';
+      if (this.carrosseis) return 'Comandos: ' + daSemana + '/ideias, /gerar ID, /arte ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
       if (this.propostas && canal.nome === 'telegram') {
-        return 'Comandos disponíveis: /ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';
+        return 'Comandos disponíveis: ' + daSemana + '/ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';
       }
-      return 'Comandos disponíveis: /ideias, /urgente TEXTO e /descartar ID.';
+      return 'Comandos disponíveis: ' + daSemana + '/ideias, /urgente TEXTO e /descartar ID.';
     }
 
     const urgente = comando === '/urgente';

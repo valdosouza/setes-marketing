@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import type { ImagensCarrossel, RoteiroCarrossel, TenantContext } from '@setes/marketing-core';
+import type { ImagensCarrossel, RoteiroCarrossel, SlideConteudo, TenantContext } from '@setes/marketing-core';
+import { desenharFigura, desenharFundo } from './figuras.js';
 import { armazenamentoLocal } from './midia.js';
 
 const identidade = fileURLToPath(new URL('../../../docs/identidade-instagram/', import.meta.url));
@@ -20,7 +21,7 @@ async function dataUri(arquivo: string, mime: string) {
 
 async function lerIdentidade() {
   const [tokens, moldes, simbolo, marca, cssFontes] = await Promise.all([
-    readFile(join(identidade, 'tokens.css'), 'utf8'), readFile(join(identidade, 'moldes.css'), 'utf8'),
+    readFile(join(identidade, 'tokens.css'), 'utf8'), readFile(join(identidade, 'carrossel.css'), 'utf8'),
     dataUri(join(identidade, 'logos', 'setes-simbolo.png'), 'image/png'),
     dataUri(join(identidade, 'logos', 'setes-marca.png'), 'image/png'),
     Promise.all(fontes.map(async ([familia, pacote, peso]) => {
@@ -29,33 +30,72 @@ async function lerIdentidade() {
         ';src:url("' + await dataUri(arquivo, 'font/woff2') + '") format("woff2");}';
     }))
   ]);
-  return { css: [...cssFontes, tokens, moldes, 'html,body{margin:0}'].join('\n'), simbolo, marca };
+  return { css: [...cssFontes, tokens, moldes, ...['ia', 'fiscal', 'produto', 'bastidores', 'projeto'].map(p => '[data-pilar="' + p + '"]{--accent:var(--accent-' + p + ')}'),
+    'html,body{margin:0}'].join('\n'), simbolo, marca };
 }
 
 function escapar(texto: string): string {
   return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function montarSlides(roteiro: RoteiroCarrossel, simbolo: string, marca: string) {
+// A IA às vezes começa o título ou escreve siglas em minúscula. O tamanho do texto não muda.
+const inicial = (texto: string) => (texto.charAt(0).toLocaleUpperCase('pt-BR') + texto.slice(1))
+  .replace(/\b(ncm|cfop|erp|tef|cbs|ibs|cnpj|xml)\b/giu, sigla => sigla.toUpperCase());
+const icone = (d: string) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" ' +
+  'stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+const visto = icone('M5 12.5l4.5 4.5L19 7.5');
+const xis = icone('M6 6l12 12M18 6L6 18');
+const seta = '<span class="lamina__seta">' + icone('M4 12h16M13 5l7 7-7 7') + '</span>';
+const figuraDoPilar = {
+  ia: 'conversa', fiscal: 'nota', produto: 'celular', bastidores: 'migracao', projeto: 'contrato'
+} as const;
+
+function conteudoDoSlide(slide: SlideConteudo): string {
+  const titulo = '<h2 class="lamina__titulo">' + escapar(inicial(slide.titulo)) + '</h2>';
+  switch (slide.tipo) {
+    case 'texto':
+      return titulo + '<p class="lamina__corpo">' + escapar(inicial(slide.corpo)) + '</p>';
+    case 'lista':
+      return titulo + '<ul class="lamina__lista">' +
+        slide.itens.map(item => '<li><b>' + visto + '</b>' + escapar(inicial(item)) + '</li>').join('') + '</ul>';
+    case 'comparacao':
+      return titulo + '<div class="lamina__duelo"><div class="lamina__lado lamina__lado--antes"><small>' + xis + 'Em vez de</small>' +
+        escapar(inicial(slide.antes)) + '</div><div class="lamina__lado lamina__lado--depois"><small>' + visto + 'Faça assim</small>' +
+        escapar(inicial(slide.depois)) + '</div></div>';
+    case 'prompt':
+      return titulo + '<div class="lamina__janela"><header><i></i><i></i><i></i><span>Prompt</span></header><p>' +
+        escapar(inicial(slide.prompt)) + '</p></div>';
+  }
+}
+
+export function montarSlides(roteiro: RoteiroCarrossel, simbolo: string, marca: string): string[] {
   const pos = roteiro.gancho.indexOf(roteiro.destaque);
   if (pos < 0) throw new Error('Destaque fora do gancho');
-  const gancho = escapar(roteiro.gancho.slice(0, pos)) + '<span class="destaque">' + escapar(roteiro.destaque) +
-    '</span>' + escapar(roteiro.gancho.slice(pos + roteiro.destaque.length));
-  const pilar = escapar(roteiro.pilar);
-  const selo = '<span class="selo">' + escapar(roteiro.serie) + '</span>';
+  const frase = inicial(roteiro.gancho);
+  const fim = pos + roteiro.destaque.length;
+  const gancho = escapar(frase.slice(0, pos)) + '<span>' + escapar(frase.slice(pos, fim)) + '</span>' + escapar(frase.slice(fim));
+  const slides = roteiro.slides ?? [];
+  const total = slides.length + 2;
+  const figura = roteiro.figura ?? figuraDoPilar[roteiro.pilar as keyof typeof figuraDoPilar] ?? 'nota';
+  const selo = '<span class="lamina__selo">' + escapar(roteiro.serie) + '</span>';
+  const abrir = (classe: string, tema: string) => '<article class="lamina ' + classe + '" data-theme="' + tema +
+    '" data-pilar="' + escapar(roteiro.pilar) + '">';
+  const pe = (n: number) => '<footer class="lamina__pe"><img alt="" src="' + simbolo + '"><span>@webmastersetes</span>' +
+    '<span class="lamina__trilha">' + Array.from({ length: total }, (_, i) => i === n ? '<i class="atual"></i>' : '<i></i>').join('') +
+    '</span>' + seta + '</footer></article>';
   return [
-    '<article class="arte" data-theme="marinho" data-pilar="' + pilar + '">' +
-      '<div class="arte__conteudo">' + selo + '<h1 class="gancho arte__gancho">' + gancho +
-      '</h1><div class="barra"></div></div><footer class="arte__rodape"><img alt="" src="' + simbolo +
-      '"><span class="apoio">@webmastersetes</span><span class="apoio arte__segue">arrasta →</span></footer></article>',
-    '<article class="arte arte--sem-rodape" data-theme="marinho" data-pilar="' + pilar + '">' +
-      '<div class="arte__conteudo">' + selo + '<div class="barra"></div>' +
-      '<h2 class="titulo arte__titulo">' + escapar(roteiro.pergunta) + '</h2>' +
-      '<p class="corpo arte__corpo">Mande no direct a palavra</p><p class="palavra-chave arte__chave">' +
-      escapar(roteiro.palavra) + '</p><div class="arte__assinatura">' +
-      '<div class="marca-cartao"><img alt="Setes" src="' + marca + '"></div>' +
-      '<div><p class="apoio">Valdo, da Setes</p><p class="apoio">@webmastersetes</p></div></div></div></article>'
-  ] as const;
+    abrir('lamina--capa', 'marinho') + desenharFundo(roteiro.pilar, true) + '<div class="lamina__topo">' + selo + '</div>' +
+      '<div class="lamina__meio"><h1 class="lamina__gancho">' + gancho + '</h1></div>' +
+      '<div class="lamina__figura">' + desenharFigura(figura) + '</div>' + pe(0),
+    // O slide do meio leva a cor do pilar no fundo inteiro. Os tons claros do tema marinho garantem o contraste.
+    ...slides.map((slide, n) => abrir('lamina--' + slide.tipo + (n === 1 ? ' lamina--cor' : ''), n === 1 ? 'marinho' : 'claro') + desenharFundo(roteiro.pilar, false) +
+      '<div class="lamina__topo">' + selo + '<span class="lamina__numero">' + (n + 1) + '</span></div><div class="lamina__meio">' +
+      conteudoDoSlide(slide) + '</div>' + pe(n + 1)),
+    abrir('lamina--final', 'marinho') + desenharFundo(roteiro.pilar, false) + '<div class="lamina__topo">' + selo + '</div><div class="lamina__meio">' +
+      '<h2 class="lamina__titulo">' + escapar(inicial(roteiro.pergunta)) + '</h2><p class="lamina__convite">Mande no direct a palavra</p>' +
+      '<p class="lamina__balao">' + escapar(roteiro.palavra) + '</p></div><div class="lamina__assinatura"><div><img alt="Setes" src="' + marca +
+      '"></div><p>Valdo, da Setes<br><span>@webmastersetes</span></p></div></article>'
+  ];
 }
 
 function abrirNavegador(executavel?: string) {
@@ -86,7 +126,7 @@ async function converterParaJpeg(imagens: readonly Buffer[], executavel?: string
   }
 }
 
-async function renderizar(roteiro: RoteiroCarrossel, executavel?: string): Promise<[Buffer, Buffer]> {
+async function renderizar(roteiro: RoteiroCarrossel, executavel?: string): Promise<Buffer[]> {
   const { css, simbolo, marca } = await lerIdentidade();
   const navegador = await abrirNavegador(executavel);
   try {
@@ -96,25 +136,34 @@ async function renderizar(roteiro: RoteiroCarrossel, executavel?: string): Promi
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; font-src data:; img-src data:">' +
         '<style>' + css + '</style><body>' + slide + '</body></html>', { timeout: 10_000 });
       const cabe = await page.evaluate(async () => {
-        const usadas = await Promise.all(['700 72px "Roboto Condensed"', '800 112px "Roboto Condensed"', '400 40px Roboto', '500 30px Roboto']
+        const usadas = await Promise.all(['700 30px "Roboto Condensed"', '800 124px "Roboto Condensed"', '400 52px Roboto', '500 32px Roboto']
           .map(f => document.fonts.load(f, 'çã')));
         await document.fonts.ready;
-        const area = document.querySelector('.arte__conteudo');
-        const titulo = document.querySelector<HTMLElement>('.gancho, .titulo');
-        if (!area || !titulo || usadas.some(lista => !lista.length || lista.some(f => f.status !== 'loaded'))) return false;
-        const margem = area.getBoundingClientRect();
-        const linhas = titulo.offsetHeight / Number.parseFloat(getComputedStyle(titulo).lineHeight);
-        return linhas < 4.1 && [...area.children].every(el => {
-          const caixa = el.getBoundingClientRect();
-          return caixa.top >= margem.top - 1 && caixa.bottom <= margem.bottom + 1 &&
-            caixa.left >= margem.left - 1 && caixa.right <= margem.right + 1;
-        });
+        const arte = document.querySelector('.lamina');
+        const area = document.querySelector('.lamina__meio');
+        if (!arte || !area || usadas.some(lista => !lista.length || lista.some(f => f.status !== 'loaded'))) return false;
+        const conferir = () => {
+          const margem = area.getBoundingClientRect();
+          return [...arte.querySelectorAll('.lamina__meio :not(svg, svg *), .lamina__topo > *')].every(el => {
+            const caixa = el.getBoundingClientRect();
+            const vertical = el.closest('.lamina__topo') ? true : caixa.top >= margem.top - 1 && caixa.bottom <= margem.bottom + 1;
+            return vertical && caixa.left >= margem.left - 1 && caixa.right <= margem.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+          });
+        };
+        if (conferir()) return true;
+        for (const degrau of ['lamina--media', 'lamina--compacta']) {
+          arte.classList.remove('lamina--media');
+          arte.classList.add(degrau);
+          if (conferir()) return true;
+        }
+        return false;
       });
       if (!cabe) throw new Error('Texto fora das margens do molde ou fonte indisponível');
       return page.locator('article').screenshot({ type: 'png', timeout: 10_000 });
     }
-    const [capa, final] = montarSlides(roteiro, simbolo, marca);
-    return [await renderizarSlide(capa), await renderizarSlide(final)];
+    const imagens: Buffer[] = [];
+    for (const slide of montarSlides(roteiro, simbolo, marca)) imagens.push(await renderizarSlide(slide));
+    return imagens;
   } finally {
     await navegador.close();
   }
@@ -126,14 +175,14 @@ export function criarRenderArte(raiz: string, executavel?: string) {
   return {
     criar(context: TenantContext, id: number, versao: number, roteiro: RoteiroCarrossel): Promise<ImagensCarrossel> {
       const proximo = fila.then(async (): Promise<ImagensCarrossel> => {
-        const [capa, final] = await renderizar(roteiro, executavel);
+        const slides = await renderizar(roteiro, executavel);
         async function guardar(bytes: Buffer, slide: number): Promise<ImagensCarrossel[number]> {
           const sha256 = createHash('sha256').update(bytes).digest('hex');
           const caminho = await gravar(context, 'arte:' + id + ':' + versao + ':' + slide + ':' + sha256,
             { extensao: 'png', bytes });
           return { caminho, sha256, largura: 1080, altura: 1350 };
         }
-        return [await guardar(capa, 1), await guardar(final, 2)];
+        return Promise.all(slides.map((bytes, n) => guardar(bytes, n + 1)));
       });
       fila = proximo.catch(() => undefined);
       return proximo;
@@ -144,7 +193,7 @@ export function criarRenderArte(raiz: string, executavel?: string) {
       fila = proximo.catch(() => undefined);
       return proximo;
     },
-    async carregar(context: TenantContext, imagens: ImagensCarrossel): Promise<[Buffer, Buffer]> {
+    async carregar(context: TenantContext, imagens: ImagensCarrossel): Promise<Buffer[]> {
       async function ler(meta: ImagensCarrossel[number]) {
         if (!meta.caminho.startsWith(context.tenantId + '/') || !/^\d+\/[a-f0-9]{64}\.png$/.test(meta.caminho)) {
           throw new Error('Arte fora da pasta do cliente');
@@ -153,7 +202,7 @@ export function criarRenderArte(raiz: string, executavel?: string) {
         if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw new Error('Arte alterada');
         return bytes;
       }
-      return [await ler(imagens[0]), await ler(imagens[1])];
+      return Promise.all(imagens.map(ler));
     }
   };
 }

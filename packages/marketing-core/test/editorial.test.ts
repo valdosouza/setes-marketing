@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cicloDaSemana, inicioSemanaIso, limitesDoMes, proximaSemanaIso } from '../src/editorial/calendario.js';
+import { cicloDaSemana, inicioSemanaIso, limitesDoMes, periodoDaSemana, proximaSemanaIso, semanaIso } from '../src/editorial/calendario.js';
 import { ideiaStatus, postStatus, transicaoIdeia, transicaoPost, transicaoSemana } from '../src/editorial/estados.js';
 import seed from '../../../db/seeds/tenant-setes.json';
 
@@ -38,9 +38,9 @@ it('aplica as transições permitidas da semana', () => {
   expect(() => transicaoSemana('aprovada', 'aberta')).toThrow();
 });
 
-it.each([['2026-W43', 'D'], ['2026-W44', 'A'], ['2026-W45', 'B'], ['2026-W48', 'A']])(
+it.each([['2026-W43', 'D'], ['2026-W44', 'A'], ['2026-W45', 'B'], ['2026-W48', 'A'], ['2027-W01', 'B'], ['2027-W04', 'A'], ['2027-W52', 'A']])(
   'aplica o rodízio para %s', (semana, ciclo) => {
-    expect(cicloDaSemana(seed.config.rodizio, semana).rotulo).toBe(ciclo);
+    expect(cicloDaSemana(seed.config, semana).rotulo).toBe(ciclo);
   }
 );
 
@@ -52,6 +52,9 @@ it('valida a semana 53 e usa o fuso do cliente na virada da semana e do mês', (
   const madrugada = new Date('2026-11-02T01:00:00Z');
   expect(proximaSemanaIso(madrugada, 'America/Sao_Paulo')).toBe('2026-W45');
   expect(proximaSemanaIso(madrugada, 'UTC')).toBe('2026-W46');
+  expect(semanaIso(new Date('2027-01-01T12:00:00Z'), 'America/Sao_Paulo')).toBe('2026-W53');
+  expect(proximaSemanaIso(new Date('2027-01-01T12:00:00Z'), 'America/Sao_Paulo')).toBe('2027-W01');
+  expect(periodoDaSemana('2027-W52')).toBe('27/12 a 2/1');
   const { inicio, fim } = limitesDoMes(new Date('2026-11-01T01:00:00Z'), 'America/Sao_Paulo');
   expect(inicio.toISOString()).toBe('2026-10-01T03:00:00.000Z');
   expect(fim.toISOString()).toBe('2026-11-01T03:00:00.000Z');

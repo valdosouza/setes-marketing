@@ -13,7 +13,7 @@ está no §1; o resto é recomendação, e cada ponto ainda aberto está no §9,
 | Decisão | Registro |
 |---|---|
 | Uma arte por ideia, e não duas opções A e B | `SETES-MARKETING#6` |
-| O carrossel tem 2 slides (capa e final) | `SETES-MARKETING#6` |
+| O carrossel tem 2 slides (capa e final). Revisto em 2027-01-01: são cinco, conforme as [decisões](decisions.md) | `SETES-MARKETING#6` |
 | Se não gostar, ele pede uma modificação (botão Ajustar), em vez de escolher entre alternativas | `SETES-MARKETING#6` |
 | Quem codifica esta etapa é o Rodrigo | `SETES-MARKETING#7` |
 

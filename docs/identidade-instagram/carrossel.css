@@ -1,0 +1,165 @@
+/* Carrossel de cinco slides do bot. Cores, medidas e fontes vêm de tokens.css.
+   Cada slide é um article.lamina de 1080×1350: capa, três de conteúdo e final. */
+.lamina, .lamina * { box-sizing: border-box; margin: 0; padding: 0; }
+.lamina {
+  --acento: var(--accent);
+  position: relative; display: flex; flex-direction: column;
+  width: var(--arte-largura); height: var(--carrossel-altura); padding: 72px var(--margem-segura) 64px;
+  overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--font-sans);
+}
+/* Fundo inteiro na cor do pilar: o respiro forte no meio do carrossel. */
+.lamina--cor { --acento: #12283f; background: var(--accent); color: #12283f; --ink: #12283f; --ink-body: #12283f; --on-accent: #ffffff; }
+
+.lamina__topo { flex: none; display: flex; align-items: center; justify-content: space-between; }
+.lamina__selo {
+  display: inline-flex; align-items: center; height: 64px; padding: 0 28px; border-radius: var(--raio-selo);
+  background: var(--acento); color: var(--on-accent); font: 700 30px/1 var(--font-display); letter-spacing: .04em;
+  text-transform: uppercase; white-space: nowrap;
+}
+.lamina__numero { font: 800 200px/.74 var(--font-display); letter-spacing: -.03em; color: var(--acento); }
+.lamina__meio { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 48px; padding: 32px 0; }
+.lamina__titulo { font: 800 100px/1 var(--font-display); letter-spacing: -.015em; text-wrap: balance; overflow-wrap: break-word; }
+.lamina__corpo { font: 400 52px/1.36 var(--font-sans); color: var(--ink-body); text-wrap: pretty; overflow-wrap: break-word; }
+
+.lamina__pe { flex: none; display: flex; align-items: center; gap: 20px; font: 500 32px/1 var(--font-sans); }
+.lamina__pe img { width: 68px; height: 68px; }
+.lamina__trilha { margin-left: auto; display: flex; gap: 12px; }
+.lamina__trilha i { width: 20px; height: 20px; border-radius: 10px; background: currentColor; opacity: .25; }
+.lamina__trilha i.atual { width: 64px; background: var(--acento); opacity: 1; }
+.lamina__seta {
+  flex: none; display: grid; place-items: center; width: 88px; height: 88px; margin-left: 12px; border-radius: 50%;
+  background: var(--acento); color: var(--on-accent);
+}
+.lamina__seta svg { width: 48px; height: 48px; }
+
+/* Capa: a mesma ordem em todos os assuntos (selo, gancho, figura, rodapé). Cada assunto muda a cena. */
+.lamina__fundo { position: absolute; inset: 0; width: 1080px; height: 1350px; }
+.lamina > :not(.lamina__fundo) { position: relative; }
+.lamina__figura { flex: none; height: 400px; }
+.lamina__figura svg { display: block; width: 533px; height: 400px; margin-left: auto; overflow: visible; }
+.lamina__gancho { font: 800 140px/.95 var(--font-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: break-word; }
+.lamina__gancho span { color: var(--accent); }
+
+/* Só texto: letras maiores, porque não há outro elemento para preencher a página. */
+.lamina--texto .lamina__titulo, .lamina--final .lamina__titulo { font-size: 120px; line-height: .97; }
+.lamina--texto .lamina__corpo { font-size: 60px; line-height: 1.34; }
+
+/* Lista: cada item numa faixa, para ler de relance. */
+.lamina__lista { list-style: none; display: flex; flex-direction: column; gap: 20px; }
+.lamina__lista li {
+  display: flex; align-items: center; gap: 28px; min-height: 124px; padding: 20px 32px; border-radius: var(--raio-janela);
+  background: #ffffff; color: #1b3a5f; font: 500 48px/1.15 var(--font-sans);
+}
+.lamina__lista b { flex: none; display: grid; place-items: center; width: 68px; height: 68px; border-radius: var(--raio-marcador); background: var(--acento); color: var(--on-accent); }
+.lamina__lista svg { width: 44px; height: 44px; }
+
+/* Comparação: o jeito errado apagado, o certo na cor. */
+.lamina__duelo { display: flex; flex-direction: column; gap: 24px; }
+.lamina__lado { padding: 36px 40px; border-radius: var(--raio-janela); border: 4px solid var(--rule); font: 500 50px/1.22 var(--font-sans); }
+.lamina__lado small { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; font: 700 34px/1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.lamina__lado small svg { width: 40px; height: 40px; }
+.lamina__lado--antes { color: var(--ink-body); }
+.lamina__lado--depois { border-color: var(--acento); background: var(--acento); color: var(--on-accent); }
+.lamina--cor .lamina__lado--antes { border-color: #12283f; }
+
+/* Prompt: janela escura, pronto para copiar. */
+.lamina__janela { overflow: hidden; border-radius: var(--raio-janela); background: #12283f; color: #ffffff; }
+.lamina__janela header { display: flex; align-items: center; gap: 14px; height: 80px; padding: 0 36px; background: #1b3a5f; font: 700 32px/1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.lamina__janela header i { width: 20px; height: 20px; border-radius: 50%; background: #c5d3e6; opacity: .5; }
+.lamina__janela header span { margin-left: 12px; }
+.lamina__janela p { padding: 40px 44px 48px; font: 400 44px/1.42 var(--font-sans); white-space: pre-wrap; overflow-wrap: break-word; }
+
+/* Final: a palavra dentro de um balão de conversa, como o leitor vai mandar. */
+.lamina__convite { font: 500 46px/1.3 var(--font-sans); color: var(--ink-body); }
+.lamina__balao {
+  align-self: flex-end; padding: 36px 64px 40px; border-radius: 56px 56px 12px 56px; background: var(--accent); color: #12283f;
+  font: 800 168px/.9 var(--font-display); letter-spacing: .01em;
+}
+.lamina__assinatura { flex: none; display: flex; align-items: center; gap: 40px; font: 500 34px/1.35 var(--font-sans); }
+.lamina__assinatura div { flex: none; padding: 24px 40px; border-radius: var(--raio-marca); background: var(--logo-card); }
+.lamina__assinatura img { display: block; height: var(--marca-altura); }
+.lamina__assinatura span { color: var(--ink-body); }
+
+/* A figura fica sobre a cor do pilar, para aparecer em fundo escuro ou branco. */
+.lamina:not([data-pilar="produto"]) .lamina__figura { align-self: flex-end; width: 620px; height: 380px; margin-bottom: 40px; padding-top: 30px; overflow: hidden; background: var(--accent); border-radius: 12px; }
+.lamina:not([data-pilar="produto"]) .lamina__figura svg { width: 467px; height: 350px; margin: 0 auto; }
+
+/* IA: uma conversa. O gancho é a mensagem; listas e textos viram balões. */
+[data-pilar="ia"].lamina--capa .lamina__gancho, [data-pilar="ia"] .lamina__corpo { padding: 44px 52px 52px; border-radius: 56px 56px 56px 12px; }
+[data-pilar="ia"].lamina--capa .lamina__gancho { background: #ffffff; color: #1b3a5f; font-size: 132px; }
+[data-pilar="ia"].lamina--capa .lamina__gancho span { color: #2e6da4; }
+[data-pilar="ia"].lamina--capa .lamina__figura { border-radius: 56px 56px 12px 56px; }
+[data-pilar="ia"] .lamina__corpo { background: #ffffff; color: #1b3a5f; }
+[data-pilar="ia"] .lamina__lista li { border-radius: 48px 48px 48px 12px; margin-right: 56px; }
+[data-pilar="ia"] .lamina__lista li:nth-child(even) { border-radius: 48px 48px 12px 48px; margin: 0 0 0 56px; }
+[data-pilar="ia"] .lamina__lado--antes { border-radius: 48px 48px 48px 12px; margin-right: 48px; }
+[data-pilar="ia"] .lamina__lado--depois { border-radius: 48px 48px 12px 48px; margin-left: 48px; }
+
+/* Produto: a fachada da loja. Toldo em cima, vitrine no meio, gancho no balcão. */
+[data-pilar="produto"] { --toldo: #2e7d32; }
+[data-pilar="produto"] .lamina__topo { margin-top: 56px; }
+[data-pilar="produto"].lamina--capa .lamina__topo { margin-top: 170px; }
+[data-pilar="produto"].lamina--capa .lamina__selo { background: #12283f; color: #ffffff; }
+[data-pilar="produto"].lamina--capa .lamina__figura { position: absolute; right: 70px; top: 300px; height: 440px; }
+[data-pilar="produto"].lamina--capa .lamina__figura svg { width: 586px; height: 440px; }
+[data-pilar="produto"].lamina--capa .lamina__meio { margin-top: 450px; padding: 24px 0; }
+[data-pilar="produto"].lamina--capa .lamina__gancho { font-size: 122px; }
+[data-pilar="produto"].lamina--capa .lamina__figura svg { overflow: hidden; }
+[data-pilar="produto"] .lamina__lista li { border-radius: 12px 62px 62px 12px; }
+
+/* Fiscal: o cupom. Papel serrilhado, linhas tracejadas, código de barras. */
+[data-pilar="fiscal"] { --papel: #ffffff; }
+[data-pilar="fiscal"].lamina--capa { background: var(--accent); color: #12283f; --acento: #12283f; --on-accent: #ffffff; }
+[data-pilar="fiscal"].lamina--capa .lamina__gancho { color: #1b3a5f; font-size: 132px; }
+[data-pilar="fiscal"].lamina--capa .lamina__gancho span { color: #b5470f; }
+[data-pilar="fiscal"].lamina--capa .lamina__figura { height: 340px; margin: 0 28px 120px; }
+[data-pilar="fiscal"].lamina--capa .lamina__figura svg { width: 413px; height: 310px; }
+[data-pilar="fiscal"] .lamina__topo, [data-pilar="fiscal"] .lamina__meio { margin-left: 28px; margin-right: 28px; }
+[data-pilar="fiscal"].lamina--cor, [data-pilar="fiscal"].lamina--final { --papel: transparent; }
+[data-pilar="fiscal"]:not(.lamina--cor, .lamina--capa, .lamina--final) { background: #ffdcc2; }
+[data-pilar="fiscal"] .lamina__lista { gap: 0; padding: 12px 36px; background: #ffffff; border-radius: 12px; }
+[data-pilar="fiscal"] .lamina__lista li { padding: 24px 0; border-radius: 0; }
+[data-pilar="fiscal"] .lamina__lista li + li { border-top: 5px dashed #c9d0e6; }
+[data-pilar="fiscal"] .lamina__lado { border-radius: 12px; }
+[data-pilar="fiscal"] .lamina__lado--antes { border-style: dashed; }
+
+/* Bastidores: a tela de código. Calha de linhas e comparação em forma de alteração de código. */
+[data-pilar="bastidores"] { --calha: #e3d3ee; }
+[data-pilar="bastidores"].lamina--cor { --calha: #c48fe0; }
+[data-pilar="bastidores"].lamina--final { --calha: #12283f; }
+[data-pilar="bastidores"] .lamina__topo { margin-top: 48px; }
+[data-pilar="bastidores"].lamina--capa > :not(.lamina__fundo) { margin-left: 72px; }
+[data-pilar="bastidores"].lamina--capa .lamina__gancho::before { content: "{"; display: block; color: var(--accent); font-size: 110px; line-height: .9; }
+[data-pilar="bastidores"] .lamina__lista li, [data-pilar="bastidores"] .lamina__lado { border-radius: 12px; }
+[data-pilar="bastidores"] .lamina__lado { border-width: 0 0 0 20px; }
+[data-pilar="bastidores"] .lamina__lado--antes { background: #ffffff; color: #4d5875; border-color: #a9b3cc; }
+[data-pilar="bastidores"] .lamina__lado--depois { border-color: #12283f; }
+
+/* Projeto: a planta técnica. Grade, moldura e carimbo. */
+[data-pilar="projeto"] .lamina__selo { border-radius: 8px; }
+[data-pilar="projeto"].lamina--capa .lamina__gancho { padding-left: 36px; border-left: 14px solid var(--accent); }
+[data-pilar="projeto"] .lamina__lista { counter-reset: etapa; }
+[data-pilar="projeto"] .lamina__lista li { border-radius: 8px; border: 4px solid #1b3a5f; counter-increment: etapa; }
+[data-pilar="projeto"] .lamina__lista b { border-radius: 50%; }
+[data-pilar="projeto"] .lamina__lista b svg { display: none; }
+[data-pilar="projeto"] .lamina__lista b::before { content: counter(etapa); font: 800 44px/1 var(--font-display); }
+[data-pilar="projeto"] .lamina__lado, [data-pilar="projeto"] .lamina__janela { border-radius: 8px; }
+
+/* Um degrau só, para o texto que está no limite. Nada de leitura abaixo de 40 px. */
+/* Primeiro degrau da capa: a letra segue grande. O segundo degrau vale para qualquer slide. */
+.lamina.lamina--media.lamina--capa .lamina__gancho { font-size: 112px; }
+.lamina.lamina--media:not([data-pilar="produto"]) .lamina__figura { height: 320px; }
+.lamina.lamina--media:not([data-pilar="produto"]) .lamina__figura svg { width: 387px; height: 290px; }
+[data-pilar="bastidores"].lamina--media .lamina__gancho::before { display: none !important; }
+.lamina.lamina--compacta .lamina__gancho, .lamina.lamina--compacta.lamina--capa .lamina__gancho { font-size: 92px; }
+.lamina.lamina--compacta.lamina--capa[data-pilar="ia"] .lamina__gancho, .lamina.lamina--compacta.lamina--capa[data-pilar="bastidores"] .lamina__gancho { font-size: 80px; }
+.lamina.lamina--compacta:not([data-pilar="produto"]) .lamina__figura { height: 260px; }
+.lamina.lamina--compacta:not([data-pilar="produto"]) .lamina__figura svg { width: 307px; height: 230px; }
+[data-pilar="bastidores"].lamina--compacta .lamina__gancho::before { display: none !important; }
+.lamina.lamina--compacta .lamina__titulo { font-size: 80px; line-height: 1; }
+.lamina.lamina--compacta .lamina__corpo { font-size: 46px; }
+.lamina--compacta .lamina__meio { gap: 32px; }
+.lamina--compacta .lamina__lista li { min-height: 104px; font-size: 42px; }
+.lamina--compacta .lamina__lado { padding: 28px 36px; font-size: 42px; }
+.lamina--compacta .lamina__janela p { padding: 32px 40px; font-size: 40px; line-height: 1.35; }
+.lamina--compacta .lamina__numero { font-size: 150px; }
