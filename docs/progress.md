@@ -1,6 +1,6 @@
 # Andamento
 
-Atualizado em 2027-01-01. Estado técnico do código na `main`, base `0b19571`. Os aceites da operação e da governança seguem com seus donos.
+Atualizado em 2027-01-01. Estado técnico do código na `main`, base `652ca93`. Os aceites da operação e da governança seguem com seus donos.
 
 | Área | Estado observado | Evidência |
 |---|---|---|
@@ -9,8 +9,8 @@ Atualizado em 2027-01-01. Estado técnico do código na `main`, base `0b19571`. 
 | F3 · Telegram | Vínculo, captura de texto e anexos, comandos e webhook implementados. Texto e áudio têm evidência de uso real em ensaios anteriores | [Captura](../apps/captura/src/) e [repasse F6](repasse-f6.md) |
 | F4 · Fila | Transcrição, classificação, provedores selecionáveis, envio e reenvio de resumo implementados. Áudio real até classificação consta no repasse | [Fila](../apps/orquestrador/src/fila.ts) e [repasse F6](repasse-f6.md) |
 | F5 · MCP | Onze ferramentas e recurso editorial pelos transportes stdio e HTTP local. Integração exercitada em MySQL | [MCP](../mcps/ideias/src/server.ts) e [guia semanal](montar-semana.md) |
-| F6 · SaveInCloud | Nó atualizado para `0b19571` em 2027-01-01, com a migração `0008` e os três processos no ar. Arte e botões testados por Valdo no Telegram. Áudio comprovado em versão anterior | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
-| Arte no Telegram | Carrossel de cinco slides programado e testado em 2027-01-01, ainda fora do servidor. Antes dele: álbum de dois PNGs, legenda, ajuste e aprovação validados com o bot local em 2026-12-17. A ideia 1 chegou à versão 3 e a aprovação apareceu no Telegram e na auditoria. Descarte coberto por teste automatizado | [Handoff](handoff.md) e [teste de carrossel](../apps/orquestrador/test/verificar-carrossel.ts) |
+| F6 · SaveInCloud | Nó atualizado para `652ca93` em 2027-01-01, com a migração `0009` e os três processos no ar. Arte de duas imagens e botões testados por Valdo no Telegram; a de cinco ainda não. Áudio comprovado em versão anterior | [Handoff](handoff.md) e [repasse F6](repasse-f6.md) |
+| Arte no Telegram | Carrossel de cinco slides programado e testado em 2027-01-01, já no servidor e à espera do teste de Valdo no Telegram. Antes dele: álbum de dois PNGs, legenda, ajuste e aprovação validados com o bot local em 2026-12-17. A ideia 1 chegou à versão 3 e a aprovação apareceu no Telegram e na auditoria. Descarte coberto por teste automatizado | [Handoff](handoff.md) e [teste de carrossel](../apps/orquestrador/test/verificar-carrossel.ts) |
 | Publicação no Instagram | Botão **Publicar agora** no servidor, com a conta `@webmastersetes` ligada pelo app Setes Marketing. Primeiro post real em 2027-01-01, visível para todos, segundo Valdo | [Guia](publicar-instagram.md) |
 | Produto | Painel e onboarding seguem planejados. | [Especificações e requisitos](specifications/README.md) |
 
