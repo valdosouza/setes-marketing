@@ -26,12 +26,12 @@
 ## Pendências com Valdo
 
 - Recuperar o Web SSH do nó, que recusa o login. O `deploy-pos.sh` serve de alternativa para rodar um script do repositório, com autorização.
-- Publicar, com autorização, a separação por finalidade em `apps/orquestrador/src/provedores.ts`, local e sem commit. Com a OpenAI real, seis ideias geraram posts de um assunto só. Uma ideia com vários assuntos ainda pode ser classificada em qualquer um deles.
+- Testar no Telegram a separação por finalidade de `apps/orquestrador/src/provedores.ts`, no nó desde 2027-01-01, 19:26 UTC, commit `d3082f1`. Com a OpenAI real, seis ideias geraram posts de um assunto só. Começar a ideia com "Para lojista:" ou "Para desenvolvedor:" decide o assunto: 10 acertos em 10. Os testes com MySQL não rodaram nesta mudança.
 - Rever o calendário de 2027 pela decisão de 2027-01-01 em [decisões](decisions.md): cada tema com um público só, e ideias separadas do cronograma.
 - Atualizar a assinatura na cópia da identidade no artifact "Design System Setes — Instagram".
 - Registrar no Vault a decisão do botão e da ordem da publicação.
 - Escolher o nome da série de carrossel do pilar `projeto`.
 
-**Próxima ação.** Enviar a separação por finalidade ao servidor quando Valdo autorizar e, depois, rever o calendário com ele. A publicação de cinco imagens no Instagram ainda não foi provada. Depois, desenhar a entrada externa do MCP, para o Claude Desktop ler o banco de ideias do servidor, e levar a proposta a Valdo antes de codificar.
+**Próxima ação.** Receber o teste de Valdo com uma ideia nova e rever o calendário com ele. A publicação de cinco imagens no Instagram ainda não foi provada. Depois, desenhar a entrada externa do MCP, para o Claude Desktop ler o banco de ideias do servidor, e levar a proposta a Valdo antes de codificar.
 
 Para retomar, confira o diff e leia somente a [especificação da tarefa](specifications/README.md).
