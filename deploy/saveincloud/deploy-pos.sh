@@ -30,5 +30,7 @@ if grep -q '^INSTAGRAM_ACCESS_TOKEN=.' .env; then
   pnpm admin tenant:instagram --slug setes --se-ausente || echo "[deploy-pos] AVISO: o Instagram nao foi ligado"
 fi
 pm2 startOrReload ecosystem.config.cjs --update-env
+# Textos aprovados da serie. So depois do reload: o worker antigo trataria as partes como ideias comuns.
+pnpm admin tenant:serie --slug setes --arquivo db/series/por-dentro-do-vault.json || echo '[deploy-pos] AVISO: a serie nao foi carregada'
 
 echo "[deploy-pos] $(date -u +%FT%TZ) ok"

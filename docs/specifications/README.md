@@ -14,7 +14,7 @@ Use este índice para achar a fonte da tarefa. Os requisitos já existentes perm
 | Arte e revisão | [Desenho do carrossel e da aprovação](../desenho-artes-aprovacao-telegram.md), [identidade visual](../identidade-instagram/README.md) e decisões `SETES-MARKETING#2`, `#6` e `#7` | [Uso e flags](../../README.md#carrossel-no-telegram), [teste de integração](../../apps/orquestrador/test/verificar-carrossel.ts) |
 | Publicação no Instagram | `PUBLI.E1` e `PUBLI.E2` da árvore da governança do Vault, com o botão decidido em 2027-01-01 | [Guia](../publicar-instagram.md), [teste de integração](../../apps/orquestrador/test/verificar-publicacao.ts) |
 | Agenda da semana e horário marcado | Pedido de Valdo em 2027-01-01, com regras e critérios em [agenda](../agenda.md) | No servidor desde 2027-01-01. [Teste de integração](../../apps/orquestrador/test/verificar-agenda.ts) |
-| Série em partes | Pedido de Valdo em 2027-01-01, com regras e critérios em [série em partes](../serie-em-partes.md) | Sem carga no servidor. [Teste de integração](../../apps/orquestrador/test/verificar-serie.ts) |
+| Série em partes | Pedido de Valdo em 2027-01-01, com regras e critérios em [série em partes](../serie-em-partes.md) | No servidor desde 2027-01-02. [Teste de integração](../../apps/orquestrador/test/verificar-serie.ts) |
 | Métricas, WhatsApp e produto | Termo de abertura e árvore da governança do Vault | Planejamento. Consulte [andamento](../progress.md) antes de tratar como funcionalidade |
 
 ## Fontes no Vault
