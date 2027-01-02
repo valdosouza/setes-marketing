@@ -29,6 +29,14 @@ describe('slides do carrossel', () => {
     expect(slides.join('')).not.toMatch(/undefined|<b> sem/);
   });
 
+  it('mostra conselho ou evolução na comparação', () => {
+    const comparar = (rotulos?: [string, string]) => montarSlides({ ...roteiro, slides: [texto.slides[0]!, texto.slides[1]!,
+      { tipo: 'comparacao', titulo: 'O que mudou', antes: 'Cada um de um jeito', depois: 'Uma regra só', ...(rotulos ? { rotulos } : {}) }] }, 's', 'm')[3];
+    expect(comparar()).toMatch(/Em vez de<.*Faça assim</);
+    expect(comparar(['Antes', 'Hoje'])).toMatch(/<small>Antes<.*<small>Hoje</);
+    expect(comparar(['Antes', 'Hoje'])).not.toContain('Em vez de');
+  });
+
   it('dá a cada assunto um fundo próprio', () => {
     const fundos = ['ia', 'produto', 'fiscal', 'bastidores', 'projeto'].map(pilar => desenharFundo(pilar, true));
     expect(new Set(fundos).size).toBe(5);

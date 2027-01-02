@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { Instagram } from '@setes/captura/instagram';
-import { ConexaoService, TenantAdminService } from '@setes/marketing-core';
+import { ConexaoService, TenantAdminService, type SerieService } from '@setes/marketing-core';
 import { lerSegredo } from './segredo.js';
 
 export const adminHelp = `pnpm admin tenant:list
@@ -12,6 +12,7 @@ pnpm admin tenant:link-code --slug CLIENTE [--papel aprovador|colaborador]
 pnpm admin tenant:mcp-token --slug CLIENTE [--descricao DESCRIÇÃO]
 pnpm admin tenant:revoke-token --slug CLIENTE --id ID
 pnpm admin tenant:instagram --slug CLIENTE [--conta USUARIO] [--se-ausente]
+pnpm admin tenant:serie --slug CLIENTE --arquivo serie.json
 pnpm admin tenant:suspend --slug CLIENTE
 pnpm admin tenant:export --slug CLIENTE
 pnpm admin tenant:purge --slug CLIENTE`;
@@ -31,7 +32,7 @@ async function readJson(path: string): Promise<unknown> {
 }
 
 export async function runAdmin(
-  admin: TenantAdminService, command: string | undefined, args: string[], mediaRoot: string, conexoes?: ConexaoService
+  admin: TenantAdminService, command: string | undefined, args: string[], mediaRoot: string, conexoes?: ConexaoService, series?: SerieService
 ): Promise<void> {
   const string = { type: 'string' } as const;
   const slug = { slug: string };
@@ -43,6 +44,7 @@ export async function runAdmin(
     'tenant:mcp-token': { ...slug, descricao: string },
     'tenant:revoke-token': { ...slug, id: string },
     'tenant:instagram': { ...slug, conta: { type: 'string' } as const, 'se-ausente': { type: 'boolean' } as const },
+    'tenant:serie': { ...slug, arquivo: string },
     'tenant:suspend': slug,
     'tenant:export': slug,
     'tenant:purge': slug
@@ -116,6 +118,10 @@ export async function runAdmin(
       console.log('Instagram ligado: @' + escolhida.usuario);
       break;
     }
+    case 'tenant:serie':
+      if (!series) throw new Error('Série indisponível');
+      print(await series.carregar(context, await readJson(required(file, 'arquivo'))));
+      break;
     case 'tenant:suspend':
       await admin.suspend(context);
       console.log('Cliente suspenso');

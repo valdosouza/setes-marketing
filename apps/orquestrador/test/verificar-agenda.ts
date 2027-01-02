@@ -31,7 +31,8 @@ export async function verificarAgenda(pool: MarketingPool, seed: TenantSeed, red
   const telegram = new Telegram('1:token-simulado', async (url, init) => {
     if (init?.body instanceof FormData) return Response.json({ ok: true, result: {} });
     const corpo = JSON.parse(String(init?.body));
-    if (String(url).endsWith('/sendMessage')) mensagens.push({ chat: corpo.chat_id, texto: corpo.text,
+    // O worker atende todos os clientes do banco: só contam os chats deste.
+    if (String(url).endsWith('/sendMessage') && ['500001', '500002'].includes(String(corpo.chat_id))) mensagens.push({ chat: corpo.chat_id, texto: corpo.text,
       botoes: (corpo.reply_markup?.inline_keyboard ?? []).flat().map((b: { callback_data: string }) => b.callback_data) });
     if (String(url).endsWith('/answerCallbackQuery')) cliques.push(corpo.text);
     return Response.json({ ok: true, result: {} });

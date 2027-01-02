@@ -25,6 +25,7 @@ import updates from '../../../apps/captura/test/fixtures/updates.json';
 import { verificarCarrossel } from '../../../apps/orquestrador/test/verificar-carrossel.js';
 import { verificarPublicacao } from '../../../apps/orquestrador/test/verificar-publicacao.js';
 import { verificarAgenda } from '../../../apps/orquestrador/test/verificar-agenda.js';
+import { verificarSerie } from '../../../apps/orquestrador/test/verificar-serie.js';
 import { verificarArteNoPost } from '../../../apps/orquestrador/test/verificar-arte-no-post.js';
 import { verificarFluxo } from '../../../apps/orquestrador/test/verificar-fluxo.js';
 import { verificarInspector, verificarMcp } from '../../../mcps/ideias/test/verificar-mcp.js';
@@ -47,10 +48,10 @@ beforeAll(async () => {
   );
   expect(existing).toHaveLength(0);
   await verificarMigracao0007(pool, dbPath('migrations'), (await loadTenantSeed(dbPath('seeds/tenant-setes.json'))).config);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(10);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(11);
   expect(await migrateUp(pool, dbPath('migrations'))).toBe(0);
-  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(10);
-  expect(await migrateUp(pool, dbPath('migrations'))).toBe(10);
+  expect(await migrateDown(pool, dbPath('migrations'), true)).toBe(11);
+  expect(await migrateUp(pool, dbPath('migrations'))).toBe(11);
 }, 60_000);
 
 afterAll(async () => { await pool?.end(); });
@@ -487,6 +488,12 @@ it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
 it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
   'monta a semana, pede a aprovação e publica só o aprovado, na hora', async () => {
     await verificarAgenda(pool, await loadTenantSeed(dbPath('seeds/tenant-setes.json')), process.env.MARKETING_TEST_REDIS_URL ?? '');
+  }, 60_000
+);
+
+it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
+  'publica a série em partes sempre na ordem', async () => {
+    await verificarSerie(pool, await loadTenantSeed(dbPath('seeds/tenant-setes.json')), process.env.MARKETING_TEST_REDIS_URL ?? '');
   }, 60_000
 );
 

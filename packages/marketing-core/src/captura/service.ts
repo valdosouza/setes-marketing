@@ -3,6 +3,7 @@ import type { AgendaService } from '../editorial/agenda.js';
 import type { PublicacaoService } from '../editorial/publicacao.js';
 import type { PropostaService } from '../editorial/propostas.js';
 import { IdeiaService } from '../editorial/ideias.js';
+import type { SerieService } from '../editorial/serie.js';
 import type { SemanaService, TemaDaSemana } from '../editorial/semana.js';
 import { LimiteIdeiasAtingido } from '../editorial/uso.js';
 import type { TenantContext } from '../tenant/context.js';
@@ -52,7 +53,8 @@ export class CapturaService {
     private readonly carrosseis?: CarrosselService,
     private readonly publicacoes?: PublicacaoService,
     private readonly semanas?: SemanaService,
-    private readonly agenda?: AgendaService
+    private readonly agenda?: AgendaService,
+    private readonly series?: SerieService
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -189,6 +191,10 @@ export class CapturaService {
       if (!id || argumentos.length !== 1) return 'Use /tirar ID. Veja o número em /agenda.';
       return this.agenda.tirar(vinculo, id);
     }
+    if (comando === '/serie' && this.series) {
+      if (!argumentos.length) return this.series.mostrar(vinculo.context);
+      return argumentos.length === 1 && argumentos[0] === 'continuar' ? this.series.continuar(vinculo) : 'Use /serie ou /serie continuar.';
+    }
     if (comando === '/semana' && this.semanas) {
       const temas = await this.semanas.temasAtuais(vinculo.context);
       return temas.length ? temas.map(mostrarTema).join('\n\n') : 'Não há tema no calendário para esta semana nem para a próxima.';
@@ -207,7 +213,7 @@ export class CapturaService {
         ...(tema.conferir ? ['Confira antes de publicar: ' + tema.conferir] : [])].join('\n');
     }
     if (comando && comando !== '/urgente') {
-      const daSemana = (this.agenda ? '/agenda, /tirar ID, ' : '') + (this.semanas ? '/semana, /tema NÚMERO, ' : '');
+      const daSemana = (this.agenda ? '/agenda, /tirar ID, ' : '') + (this.series ? '/serie, ' : '') + (this.semanas ? '/semana, /tema NÚMERO, ' : '');
       if (this.carrosseis) return 'Comandos: ' + daSemana + '/ideias, /gerar ID, /arte ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
       if (this.propostas && canal.nome === 'telegram') {
         return 'Comandos disponíveis: ' + daSemana + '/ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';

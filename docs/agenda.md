@@ -16,7 +16,7 @@ Uma arte aprovada fora da agenda oferece dois botões: **Publicar agora** e **Ag
 | Regra | Comportamento |
 |---|---|
 | Um assunto por dia | `agenda.dias` na configuração do cliente. Setes: IA na segunda, quarta e sexta; produto na terça, ou bastidores se faltar produto; fiscal na quinta |
-| Ordem das ideias | Urgente, depois a que veio pelo Telegram, depois a mais antiga. Só ideia classificada, que não seja foto e ainda sem arte nem proposta de texto |
+| Ordem das ideias | Urgente, depois a parte da vez de uma [série em partes](serie-em-partes.md), depois a que veio pelo Telegram, depois a mais antiga. Só ideia classificada, que não seja foto e ainda sem arte nem proposta de texto |
 | Dia sem ideia | Aparece no quadro como "Sem ideia de". Se uma ideia do assunto chegar com mais de duas horas de folga, ela entra |
 | Sem aprovação até a hora | Não sai. O bot avisa uma vez, o dia se perde e a ideia volta a ficar disponível |
 | Hora marcada | O pedido de publicação é criado em nome de quem aprovou, uma vez só |
@@ -36,6 +36,5 @@ Uma arte aprovada fora da agenda oferece dois botões: **Publicar agora** e **Ag
 ## Limites
 
 - A agenda só usa ideias que já estão no banco. Buscar ideias no Vault, nos produtos e na Receita são as próximas etapas.
-- Séries numeradas, com uma parte esperando a outra, ainda não existem.
 - O post da agenda ocupa o dia na semana montada pelo MCP. Enquanto espera a aprovação, não pode ser editado por lá, e uma semana com posts da agenda não pode ser marcada como pronta.
 - Só carrossel. Reels continuam manuais.

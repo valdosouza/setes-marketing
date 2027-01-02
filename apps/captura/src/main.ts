@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import {
-  AgendaService, CapturaService, CarrosselService, conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, IdeiaService,
+  AgendaService, CapturaService, CarrosselService, conferirBanco, createMarketingPool, criarSaude, encerrarComFalha, IdeiaService, SerieService,
   MigracaoPendente, parseMarketingEnv, PropostaService, PublicacaoService, SemanaService, VinculoCanalService
 } from '@setes/marketing-core';
 import { criarServidor } from './http.js';
@@ -25,7 +25,8 @@ async function main(): Promise<void> {
     await conferirBanco(pool, { aguardar: true });
     const captura = new CapturaService(new VinculoCanalService(pool), new IdeiaService(pool),
       armazenamentoLocal(env.MARKETING_MEDIA_ROOT), new PropostaService(pool), arte ? new CarrosselService(pool) : undefined,
-      arte ? new PublicacaoService(pool) : undefined, new SemanaService(pool), arte ? new AgendaService(pool) : undefined);
+      arte ? new PublicacaoService(pool) : undefined, new SemanaService(pool), arte ? new AgendaService(pool) : undefined,
+      arte ? new SerieService(pool) : undefined);
     const saude = criarSaude({
       banco: async () => { await pool.query('SELECT 1'); return true; },
       orquestrador: async () => (await fetch('http://127.0.0.1:' + config.ORQUESTRADOR_PORT + '/health', {

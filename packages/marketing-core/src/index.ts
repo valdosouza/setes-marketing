@@ -53,6 +53,7 @@ export {
   PublicacaoService, type TarefaPublicacao, type MotivoFalha, type PedidoPublicacao, type PostPublicado
 } from './editorial/publicacao.js';
 export { AgendaService, type TarefaAgenda } from './editorial/agenda.js';
+export { SerieService, SerieEmPartesSchema } from './editorial/serie.js';
 export { LimiteIdeiasAtingido } from './editorial/uso.js';
 export { idEditorial, CriarIdeiaSchema, FiltrarIdeiasSchema, EditarIdeiaSchema } from './editorial/ideias.js';
 export { CriarPostSchema, EditarPostSchema } from './editorial/posts.js';

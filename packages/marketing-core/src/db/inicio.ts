@@ -1,7 +1,7 @@
 import type { MarketingPool } from './pool.js';
 
 /** Última migração de que os serviços dependem. */
-export const VERSAO_BANCO = 10;
+export const VERSAO_BANCO = 11;
 
 export class MigracaoPendente extends Error {
   constructor() { super('Migração pendente. Rode pnpm migrate up até a ' + String(VERSAO_BANCO).padStart(4, '0')); }

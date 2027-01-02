@@ -1,0 +1,278 @@
+{
+ "serie": "por_dentro_do_vault",
+ "publico": "software_house",
+ "partes": [
+  {
+   "rotulo": "princípio 1 de 8",
+   "resumo": "Tudo fica escrito num lugar só, e a IA consulta antes de trabalhar",
+   "fatos": "Vault é a pasta de textos da Setes, com regras, projetos e decisões, que a IA consulta. O registro do trabalho é o que está escrito ali, e não a memória da conversa. A IA lê antes de trabalhar e anota ao terminar.",
+   "roteiro": {
+    "gancho": "O que a IA aprende não pode sumir.",
+    "destaque": "não pode sumir.",
+    "figura": "grafo",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: tudo fica escrito",
+      "corpo": "Vault é a pasta de textos da nossa empresa: regras, projetos e decisões. A IA lê ali antes de trabalhar e anota ali quando termina."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "A próxima conversa começa do que já se sabe. Trocou o funcionário ou a ferramenta de IA? O conhecimento continua na empresa."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "O que muda no dia a dia",
+      "rotulos": [
+       "Sem isso",
+       "Com isso"
+      ],
+      "antes": "Explicar a empresa de novo em cada conversa",
+      "depois": "Escrever uma vez, e a IA consultar sempre"
+     }
+    ],
+    "legenda": "A conversa com a IA termina. O que ela aprendeu sobre a sua empresa não deveria terminar junto.\n\nEste é um dos princípios do Vault, a pasta de textos que a nossa IA consulta: o registro é o que está escrito, e não a memória da conversa. Regras, projetos e decisões ficam num lugar só, e a IA consulta antes de trabalhar.\n\nNa prática, o que já foi anotado não precisa ser explicado de novo.\n\nEnvie para quem explica a mesma coisa para a IA toda semana. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 2 de 8",
+   "resumo": "Não presumir: a IA mostra a fonte ou diz que não achou",
+   "fatos": "Regra do Vault: nunca afirmar como um sistema funciona sem fonte no código ou numa decisão registrada. Sem fonte, a IA escreve \"não achado\" e, se importar, transforma a dúvida em pergunta.",
+   "roteiro": {
+    "gancho": "Se a IA não sabe, ela diz.",
+    "destaque": "ela diz.",
+    "figura": "conversa",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: não presumir",
+      "corpo": "Vault é a pasta de textos que a nossa IA consulta. A regra: não afirmar como um programa funciona sem fonte. A IA escreve \"não achado\" e, se for importante, pergunta."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "Você sabe de onde veio a resposta e pode conferir. A dúvida aparece antes do trabalho, em vez de ficar escondida num texto bonito."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "O que muda na resposta",
+      "rotulos": [
+       "Sem isso",
+       "Com isso"
+      ],
+      "antes": "A IA completa com um chute que parece certo",
+      "depois": "A IA mostra a fonte ou avisa que não achou"
+     }
+    ],
+    "legenda": "Uma resposta errada e bem escrita é mais perigosa do que um \"não sei\".\n\nPor isso, um dos princípios do Vault, a pasta de textos que a nossa IA consulta, é não presumir. A IA só afirma como um sistema funciona quando pode mostrar a fonte: o código ou uma decisão anotada. Quando não encontra, escreve \"não achado\". Se for importante, vira pergunta para quem conhece o assunto.\n\nVocê deixa de adivinhar em que pode confiar.\n\nEnvie para quem já acreditou numa resposta inventada. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 3 de 8",
+   "resumo": "O dono decide: a IA pergunta, mostra opções e recomenda",
+   "fatos": "Regra do Vault: escolha de negócio ou de arquitetura vira pergunta, com evidência, opções e uma recomendação, uma por mensagem. Caso real, no robô de posts da Setes: a IA recomendou usar o cadastro de clientes que já existia, e o dono escolheu um cadastro próprio do robô.",
+   "roteiro": {
+    "gancho": "A IA sugere. Quem decide é você.",
+    "destaque": "Quem decide é você.",
+    "figura": "conversa",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: o dono decide",
+      "corpo": "Vault é a pasta de textos que guia a nossa IA. A regra: em escolha importante, ela pergunta, mostra as opções e diz qual recomenda."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "Ninguém precisa chegar com o pedido perfeito. As perguntas ajudam a tirar a ideia da cabeça, uma de cada vez, e a escolha continua sendo sua."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "Aconteceu no nosso robô de posts",
+      "rotulos": [
+       "A IA recomendou",
+       "O dono escolheu"
+      ],
+      "antes": "Usar o cadastro de clientes que já existia",
+      "depois": "Criar um cadastro próprio, só para o robô"
+     }
+    ],
+    "legenda": "Você sabe o que quer, mas trava na hora de explicar para a IA?\n\nUm dos princípios do Vault, a pasta de textos que guia a nossa IA, resolve isso por outro lado: em vez de exigir um pedido perfeito, a IA pergunta. Cada pergunta vem com opções e uma recomendação.\n\nRecomendar não é decidir. No nosso robô de posts, a IA indicou um caminho, o dono escolheu outro, e o projeto seguiu a escolha dele.\n\nEnvie para quem tem uma ideia parada por não saber explicar. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 4 de 8",
+   "resumo": "Toda decisão fica registrada, com data e motivo",
+   "fatos": "Regra do Vault: cada decisão tem número permanente, data e motivo, e nunca é apagada nem renumerada. Uma decisão pode ser revista: a nova diz qual ela substitui.",
+   "roteiro": {
+    "gancho": "Decisão tomada não pode ser esquecida.",
+    "destaque": "não pode ser esquecida.",
+    "figura": "contrato",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: toda decisão fica",
+      "corpo": "No Vault, a pasta de textos que a nossa IA consulta, cada decisão ganha número, data e motivo. Se mudar, entra uma nova. A antiga não é apagada."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "Meses depois, dá para saber o que foi decidido e por quê. Quem chega depois, pessoa ou IA, não precisa adivinhar nem perguntar tudo outra vez."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "O que muda no dia a dia",
+      "rotulos": [
+       "Sem isso",
+       "Com isso"
+      ],
+      "antes": "\"Por que a gente fez assim mesmo?\"",
+      "depois": "Abrir a decisão e ler o motivo"
+     }
+    ],
+    "legenda": "Quantas vezes a mesma conversa já voltou porque ninguém lembrava o que ficou combinado?\n\nNo Vault, a pasta de textos que a nossa IA consulta, toda decisão tem número, data e motivo. Mudar de ideia pode. O que não pode é apagar o caminho: a decisão nova diz qual ela substitui.\n\nAssim, a IA também não reabre o assunto sem um motivo novo.\n\nEnvie para quem vive perguntando \"quem decidiu isso?\". Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 5 de 8",
+   "resumo": "Entender o que é antes de criar",
+   "fatos": "Regra do Vault: antes de criar ou dar nome a algo novo num programa, a IA diz em uma frase o que aquilo é, de onde vem e se já existe algo parecido. Estrutura antiga não é copiada sem entender a ideia por trás dela.",
+   "roteiro": {
+    "gancho": "Antes de criar, entenda o que é.",
+    "destaque": "entenda o que é.",
+    "figura": "grafo",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: primeiro o conceito",
+      "corpo": "Antes de criar algo novo num programa, a nossa IA precisa dizer numa frase o que aquilo é. A regra está no Vault, a pasta de textos que ela consulta."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "Se a frase não sai, a ideia ainda não está pronta. Melhor descobrir agora do que depois de construir a coisa errada ou repetir uma que já existe."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "O que muda num projeto novo",
+      "rotulos": [
+       "Sem isso",
+       "Com isso"
+      ],
+      "antes": "Copiar o jeito antigo sem saber por que era assim",
+      "depois": "Entender para que serve e criar só o necessário"
+     }
+    ],
+    "legenda": "Construir rápido a coisa errada continua sendo errado. Com IA, só fica mais rápido.\n\nPor isso, um dos princípios do Vault, a pasta de textos que a nossa IA consulta, é entender o conceito antes de criar. O que é isso, numa frase? De onde vem? Já existe algo parecido? O nome explica sozinho?\n\nSe a resposta não convence, o assunto volta para a conversa antes de virar trabalho.\n\nEnvie para quem já refez um projeto inteiro por causa de uma ideia mal entendida. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 6 de 8",
+   "resumo": "Pronto precisa de prova: o portão confere antes e no fim",
+   "fatos": "Regra do Vault: um passo de programação não abre com decisão faltando, e a tarefa só é cumprida com a prova registrada. Caso real, na nota fiscal do sistema novo: o passo foi barrado porque faltavam duas decisões, uma delas sobre qual código do produto aparece na nota, e uma permissão. As perguntas foram ao dono.",
+   "roteiro": {
+    "gancho": "Aqui, \"pronto\" precisa de prova.",
+    "destaque": "precisa de prova.",
+    "figura": "codigo",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: passar pelo portão",
+      "corpo": "A IA não começa a programar com decisão faltando nem termina sem prova. Essa conferência é o portão, e fica escrita no Vault, a nossa pasta de regras."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "Você não depende da memória de ninguém nem da confiança da IA. Cada tarefa diz antes qual prova precisa mostrar. Sem ela, continua aberta."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "Aconteceu na nota fiscal do sistema novo",
+      "rotulos": [
+       "Faltava decidir",
+       "O portão fez"
+      ],
+      "antes": "Qual código do produto aparece na nota",
+      "depois": "Barrou o começo, e a pergunta foi ao dono"
+     }
+    ],
+    "legenda": "\"Está pronto\" é fácil de dizer. Difícil é mostrar.\n\nNo Vault, a pasta de regras da nossa IA, existe um portão, que os programadores chamam de gate. Antes de programar, ele confere se as decisões foram tomadas. Na saída, cobra a prova que a tarefa prometeu: um teste que passou, por exemplo.\n\nNa nota fiscal do sistema novo, o serviço foi barrado, entre outros motivos, porque faltava decidir qual código do produto apareceria nela. Nada foi feito no chute.\n\nEnvie para quem já ouviu \"está pronto\" e descobriu que não estava. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 7 de 8",
+   "resumo": "A IA prepara e uma pessoa libera",
+   "fatos": "Regra do Vault: a IA prepara publicação, envio, implantação e escrita em banco, e uma pessoa libera. Neste perfil, o robô prepara os posts e só publica o que um aprovador aceita.",
+   "roteiro": {
+    "gancho": "A IA prepara. Uma pessoa libera.",
+    "destaque": "Uma pessoa libera.",
+    "figura": "calendario",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: alguém dá o sim",
+      "corpo": "No Vault, a pasta de regras da nossa IA, está escrito: publicar, enviar ou pôr no ar só com a liberação de uma pessoa. A IA deixa tudo pronto e espera."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "A IA faz a parte demorada. Você confere e libera o que não dá para desfazer. Ganha tempo sem abrir mão do controle."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "Como este Instagram funciona",
+      "rotulos": [
+       "O robô",
+       "A pessoa"
+      ],
+      "antes": "Prepara o texto e as imagens do post",
+      "depois": "Lê, aprova, e só então ele é publicado"
+     }
+    ],
+    "legenda": "Dar trabalho para a IA não é o mesmo que entregar a chave.\n\nUm dos princípios do Vault, a pasta de regras da nossa IA, separa as duas coisas: ela prepara, uma pessoa libera. Vale para publicar, pôr no ar e gravar em banco de dados.\n\nEste perfil funciona assim. Um robô ajuda a preparar os posts, e nenhum sai sem alguém aprovar.\n\nEnvie para quem tem medo de a IA fazer algo sem avisar. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  },
+  {
+   "rotulo": "princípio 8 de 8",
+   "resumo": "O que se aprendeu vira regra, instrução pronta ou agente",
+   "fatos": "Regra do Vault: o que vale guardar de um trabalho vira decisão, regra ou instrução pronta (skill), e pode virar agente quando serve para mais de um trabalho. Caso real: os acentos do código foram destruídos por edições no formato errado e recuperados com muito trabalho. Hoje uma skill manda conferir o arquivo antes e depois de cada mudança.",
+   "roteiro": {
+    "gancho": "Problema resolvido não volta a ser novo.",
+    "destaque": "não volta a ser novo.",
+    "figura": "nuvem",
+    "pergunta": "Quer a lista dos oito princípios?",
+    "slides": [
+     {
+      "tipo": "texto",
+      "titulo": "O princípio: aprendeu, guardou",
+      "corpo": "Resolvemos um problema? O que vale guardar vai para o Vault, a pasta de textos que a nossa IA consulta. Vira regra ou instrução pronta."
+     },
+     {
+      "tipo": "texto",
+      "titulo": "No que isso ajuda",
+      "corpo": "A IA encontra a solução pronta. O próximo projeto começa com o que os outros ensinaram, e ninguém precisa lembrar de explicar de novo."
+     },
+     {
+      "tipo": "comparacao",
+      "titulo": "Aconteceu com o nosso código",
+      "rotulos": [
+       "O problema",
+       "O que ficou"
+      ],
+      "antes": "O sistema perdeu os acentos dos textos",
+      "depois": "Uma instrução que confere antes e depois de mexer"
+     }
+    ],
+    "legenda": "Resolver um problema uma vez é conserto. Guardar a solução para a próxima é aprendizado.\n\nNo Vault, a pasta que guia a nossa IA, a solução que vale guardar vira uma regra ou uma instrução pronta, a skill. Quando serve para mais de um trabalho, pode virar um agente, que é uma IA com uma função só.\n\nAconteceu com os acentos do nosso código, que foram destruídos e deram trabalho para recuperar. Hoje, uma skill manda conferir o arquivo antes e depois de cada mudança.\n\nEnvie para quem resolve o mesmo problema todo mês. Para receber a lista com os oito princípios do Vault, mande VAULT no direct."
+   }
+  }
+ ]
+}

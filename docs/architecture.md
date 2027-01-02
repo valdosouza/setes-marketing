@@ -34,6 +34,7 @@ Consulte os manifests e o lockfile para as versões resolvidas. A imagem do Comp
 
 - **Publicação.** Com o Instagram ligado, a arte aprovada ganha o botão **Publicar agora**. O worker converte os PNGs para JPEG, expõe as imagens por instantes em `/publico/` na captura e publica o carrossel uma vez só. [Uso, ligação da conta e garantias](publicar-instagram.md).
 - **Agenda.** Para o cliente com `agenda` na configuração, o worker monta a semana em `tb_post`, pede a arte de cada dia e cria o pedido de publicação na hora marcada, só para arte aprovada. [Regras](agenda.md).
+- **Série em partes.** Cada parte é uma ideia com posição em `tb_idea_episode` e roteiro já escrito. Agenda, aprovação e publicação respeitam a ordem. [Regras](serie-em-partes.md).
 
 ## Dados, autenticação e falhas
 

@@ -39,6 +39,7 @@ uma ideia urgente e `/descartar ID` para descartá-la. O papel aprovador acessa
 as ideias do cliente. O papel colaborador acessa as próprias ideias.
 
 Use `/agenda` para ver os posts marcados e `/tirar ID` para tirar um deles. As regras estão na [agenda da semana](docs/agenda.md).
+Use `/serie` para ver o andamento de uma [série em partes](docs/serie-em-partes.md) e `/serie continuar` para retomá-la.
 Use `/semana` para ver o tema desta semana e o da próxima no calendário do cliente,
 e `/tema NÚMERO` para transformar o tema numa ideia. Ela segue o caminho das outras:
 classificação, `/gerar ID`, revisão e aprovação.

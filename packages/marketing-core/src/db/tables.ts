@@ -9,6 +9,7 @@ export const tenantTables = {
   tb_usage: [`${control} id job provider model tokens_in tokens_out tokens_cache minutes cost_usd`, '', ''],
   tb_idea: [`${control} id origin tb_channel_link_author_id type pillar audience suggested_series urgent status tb_idea_merged_id processing_revision classification_failures processing_failed`,
     'content transcription media_path summary channel_message_id', ''],
+  tb_idea_episode: [`${control} tb_idea_id series position label held`, 'script_json', ''],
   tb_idea_proposal: [`${control} tb_idea_id attempt status chosen_option tb_channel_link_approver_id approved_at`,
     'source_hash options_json delivered_json', ''],
   tb_idea_carousel: [`${control} tb_idea_id version status tb_channel_link_decider_id decided_at`,

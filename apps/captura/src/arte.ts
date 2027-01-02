@@ -58,9 +58,9 @@ function conteudoDoSlide(slide: SlideConteudo): string {
     case 'lista':
       return titulo + '<ul class="lamina__lista">' +
         slide.itens.map(item => '<li><b>' + visto + '</b>' + escapar(inicial(item)) + '</li>').join('') + '</ul>';
-    case 'comparacao':
-      return titulo + '<div class="lamina__duelo"><div class="lamina__lado lamina__lado--antes"><small>' + xis + 'Em vez de</small>' +
-        escapar(inicial(slide.antes)) + '</div><div class="lamina__lado lamina__lado--depois"><small>' + visto + 'Faça assim</small>' +
+    case 'comparacao': // O xis e o visto são do conselho. Dois fatos lado a lado levam só os rótulos.
+      return titulo + '<div class="lamina__duelo"><div class="lamina__lado lamina__lado--antes"><small>' + (slide.rotulos ? escapar(slide.rotulos[0]) : xis + 'Em vez de') + '</small>' +
+        escapar(inicial(slide.antes)) + '</div><div class="lamina__lado lamina__lado--depois"><small>' + (slide.rotulos ? escapar(slide.rotulos[1]) : visto + 'Faça assim') + '</small>' +
         escapar(inicial(slide.depois)) + '</div></div>';
     case 'prompt':
       return titulo + '<div class="lamina__janela"><header><i></i><i></i><i></i><span>Prompt</span></header><p>' +

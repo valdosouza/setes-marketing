@@ -5,6 +5,7 @@ import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import { instagramLigado } from '../tenant/conexao.js';
 import type { TenantContext } from '../tenant/context.js';
 import { fonte, hashFonte, lerVersaoDaArte, podeDecidir, type ImagensCarrossel } from './carrossel.js';
+import { parteAnterior } from './episodio.js';
 import { gravarDecisao } from './uso.js';
 
 export type TarefaPublicacao = { tipo: 'publicar_arte'; tenant_id: number; id: number; revisao: number; tentativa: number };
@@ -104,6 +105,10 @@ export class PublicacaoService {
       // Com um envio anterior em dúvida, o pedido segue para descobrir se o post já saiu.
       if (!atual?.container_id && (!ideia || hashFonte(ideia) !== arte.source_hash)) {
         return { mensagem: 'A ideia mudou ou foi descartada depois da aprovação.', retirar: true };
+      }
+      const anterior = atual?.container_id ? undefined : await parteAnterior(db, ref.id);
+      if (anterior) {
+        return { mensagem: 'Antes dela falta sair a ideia #' + anterior.ideia + ', ' + anterior.rotulo + '.', retirar: false };
       }
       if (!(await instagramLigado(db))) return { mensagem: 'O Instagram não está ligado a este cliente.', retirar: false };
       const tentativa = (atual?.attempt ?? 0) + 1;

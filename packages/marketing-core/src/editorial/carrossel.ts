@@ -9,7 +9,8 @@ import { inTenantTransaction, TenantScopedRepository } from '../db/scoped.js';
 import type { TenantContext } from '../tenant/context.js';
 import { gravarDecisao, gravarUso, type Consumo } from './uso.js';
 import { motivoDaRecusa } from './recusa.js';
-import { descreverQuando, marcarSaida, postMarcadoDaIdeia, soltarPost } from './vaga.js';
+import { lerEpisodio, soltarEmOrdem, type Episodio } from './episodio.js';
+import { descreverQuando, marcarSaida, postMarcadoDaIdeia } from './vaga.js';
 
 const textoSlide = z.string().trim().min(1).max(100)
   .refine(texto => texto.split(/\s+/u).length <= 8 && !/[\p{Extended_Pictographic}\r\n]/u.test(texto));
@@ -20,7 +21,9 @@ const titulo = texto(60, 8);
 const slideSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('texto'), titulo, corpo: texto(220, 35) }).strict(),
   z.object({ tipo: z.literal('lista'), titulo, itens: z.array(texto(44, 7)).min(3).max(4) }).strict(),
-  z.object({ tipo: z.literal('comparacao'), titulo, antes: texto(90, 14), depois: texto(90, 14) }).strict(),
+  z.object({ tipo: z.literal('comparacao'), titulo, antes: texto(90, 14), depois: texto(90, 14),
+    // Ex.: "Antes" e "Hoje", para contar um fato. Sem rótulos, a comparação é um conselho.
+    rotulos: z.tuple([texto(16, 3), texto(16, 3)]).optional() }).strict(),
   z.object({ tipo: z.literal('prompt'), titulo, prompt: texto(260, 45) }).strict()
 ]);
 export const figurasCapa = [
@@ -32,8 +35,12 @@ const conteudoSchema = z.object(conteudo);
 const campos = {
   gancho: textoSlide, destaque: textoSlide, pergunta: textoSlide, legenda: z.string().trim().min(1).max(1500)
 };
-function conferirDestaque(roteiro: { gancho: string; destaque: string }) {
+export function conferirDestaque(roteiro: { gancho: string; destaque: string }) {
   return roteiro.gancho.includes(roteiro.destaque);
+}
+/** A legenda termina no convite do direct, com a palavra da série. */
+export function legendaConvida(legenda: string, palavra: string) {
+  return new RegExp('\\b' + palavra + '\\b', 'iu').test(legenda) && /\bdirect\b/iu.test(legenda) && !/\bcomente\b/iu.test(legenda);
 }
 // A IA às vezes escreve o destaque diferente do gancho. O fim do gancho vira o destaque, sem perder a geração.
 export const textoCarrosselSchema = z.object({ ...campos, ...conteudo }).strict().transform(texto =>
@@ -66,6 +73,8 @@ export type ResultadoDecisao = {
 export type AcaoCarrossel = 'aprovar' | 'ajustar' | 'descartar';
 export type PedidoCarrossel = {
   ideia: string; voz: string; pilar: string; serie: string; palavra: string; ajuste: string | null; anterior: RoteiroCarrossel | null;
+  /** Lugar na série, ex.: "princípio 3 de 8". Não aparece na arte. Nada quando o post é avulso. */
+  parte: string | null;
   /** Texto já aprovado na proposta. A geração só acrescenta a figura e os slides do meio. */
   aprovado: Pick<RoteiroCarrossel, 'gancho' | 'pergunta' | 'legenda'> | null;
 };
@@ -95,10 +104,13 @@ export function hashFonte(item: Fonte) {
 /** Série, pilar e palavra de direct da arte. Nada quando o assunto não tem série de carrossel. */
 export function serieDaArte(config: TenantConfig, item: Pick<Fonte, 'pillar' | 'suggested_series'>) {
   const series = config.series.filter(s => s.pilar_id === item.pillar && s.formato === 'carrossel');
-  const serie = series.find(s => s.id === item.suggested_series) ?? series[0];
+  const serie = series.find(s => s.id === item.suggested_series) ?? series.find(s => !s.em_partes);
   const palavra = config.arte?.palavras.find(p => p.serie === serie?.id)?.palavra;
   if (!serie || !palavra || !config.palavras_chave.some(p => p.palavra === palavra)) return undefined;
   return { pilar: serie.pilar_id, serie: serie.nome, serie_id: serie.id, palavra };
+}
+function roteiroPronto(base: NonNullable<ReturnType<typeof serieDaArte>>, episodio: Episodio | undefined): RoteiroCarrossel | null {
+  return episodio?.roteiro ? roteiroSchema.parse({ ...base, ...textoCarrosselSchema.parse(episodio.roteiro) }) : null;
 }
 async function ultimo(db: TenantScopedRepository, id: number) {
   const [rows] = await db.execute<Linha[]>(
@@ -153,10 +165,13 @@ function parametros(ref: Referencia) { return { id: ref.id, revisao: ref.revisao
 
 export async function enfileirarCarrossel(db: TenantScopedRepository, id: number, config: TenantConfig) {
   const ideia = await fonte(db, id);
-  if (!ideia || !serieDaArte(config, ideia) || await ultimo(db, id)) return;
+  const base = ideia && serieDaArte(config, ideia);
+  if (!base || await ultimo(db, id)) return;
+  const roteiro = roteiroPronto(base, await lerEpisodio(db, id));
   await db.execute(
-    "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, created_at, updated_at) " +
-    "VALUES (:tb_tenant_id, :id, 1, 'pendente', :hash, UTC_TIMESTAMP(), UTC_TIMESTAMP())", { id, hash: hashFonte(ideia) }
+    "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, script_json, created_at, updated_at) " +
+    "VALUES (:tb_tenant_id, :id, 1, 'pendente', :hash, :roteiro, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+    { id, hash: hashFonte(ideia), roteiro: roteiro && JSON.stringify(roteiro) }
   );
 }
 
@@ -191,6 +206,8 @@ export class CarrosselService {
         if (!pergunta.success) return 'A pergunta do slide final deve ter até oito palavras e caber em uma linha de texto.';
         roteiro = roteiroSchema.parse({ ...base, ...escolhido, destaque, pergunta: pergunta.data });
       }
+      // Uma parte da série volta ao texto escrito para ela, menos quando Valdo recusou ou mandou ajustar esse texto.
+      if (!roteiro && (!atual || (atual.status === 'falhou' && !atual.adjustment))) roteiro = roteiroPronto(base, await lerEpisodio(db, id));
       await db.execute(
         "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, script_json, adjustment, " +
         "created_at, updated_at) VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :roteiro, :ajuste, " +
@@ -235,6 +252,7 @@ export class CarrosselService {
       const { config } = await lerConfigAtiva(db);
       const base = serieDaArte(config, ideia);
       if (!base) return { etapa: 'obsoleta' } as const;
+      const episodio = await lerEpisodio(db, ref.id);
       const [anteriores] = await db.execute<RowDataPacket[]>(
         "SELECT script_json FROM tb_idea_carousel WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id " +
         "AND version < :revisao AND script_json IS NOT NULL AND deleted = 'N' ORDER BY version DESC LIMIT 1",
@@ -244,6 +262,7 @@ export class CarrosselService {
         ideia: ideia.transcription ?? ideia.content ?? ideia.summary ?? '', voz: config.voz.perfil_markdown,
         pilar: base.pilar, serie: base.serie, palavra: base.palavra, ajuste: atual.adjustment,
         anterior: anteriores[0] ? roteiroSchema.parse(anteriores[0].script_json) : null,
+        parte: episodio?.rotulo ?? null,
         aprovado: roteiro && { gancho: roteiro.gancho, pergunta: roteiro.pergunta, legenda: roteiro.legenda }
       };
       return { etapa: 'gerar', base, pedido } as const;
@@ -265,8 +284,7 @@ export class CarrosselService {
         roteiro = { ...aprovado, ...parse.data };
       } else {
         const parse = textoCarrosselSchema.safeParse(dados);
-        if (!parse.success || !new RegExp('\\b' + base.palavra + '\\b', 'iu').test(parse.data.legenda) ||
-          !/\bdirect\b/iu.test(parse.data.legenda) || /\bcomente\b/iu.test(parse.data.legenda)) return false;
+        if (!parse.success || !legendaConvida(parse.data.legenda, base.palavra)) return false;
         roteiro = { ...base, ...parse.data };
       }
       const [mudou] = await db.execute<ResultSetHeader>(
@@ -330,14 +348,17 @@ export class CarrosselService {
       const mensagem = { aprovar: 'Arte aprovada.', ajustar: 'Ajuste solicitado.', descartar: 'Arte descartada.' }[acao];
       const resposta = { mensagem, retirar: true, pedirAjuste: acao === 'ajustar', aprovada: acao === 'aprovar', agendada: false };
       const marcado = acao === 'ajustar' ? undefined : await postMarcadoDaIdeia(db, ref.id);
-      if (!marcado) return resposta;
+      // A parte aprovada fora da agenda não pede escolha de dia: a série a recoloca na ordem.
+      const naSerie = acao === 'aprovar' && await lerEpisodio(db, ref.id)
+        ? { ...resposta, agendada: true, mensagem: mensagem + ' Ela entra no próximo dia livre da série. Veja em /serie.' } : undefined;
+      if (!marcado) return naSerie ?? resposta;
       if (acao === 'descartar') {
-        await soltarPost(db, marcado);
-        return { ...resposta, mensagem: mensagem + ' O dia ficou livre na agenda.' };
+        const seguintes = await soltarEmOrdem(db, marcado);
+        return { ...resposta, mensagem: mensagem + ' O dia ficou livre na agenda.' + (seguintes ? ' A série espera nesta parte.' : '') };
       }
       if (marcado.quando <= this.relogio()) {
-        await soltarPost(db, marcado);
-        return { ...resposta, mensagem: mensagem + ' A hora marcada já tinha passado.' };
+        await soltarEmOrdem(db, marcado);
+        return naSerie ?? { ...resposta, mensagem: mensagem + ' A hora marcada já tinha passado.' };
       }
       // Na agenda, a aprovação autoriza a saída no dia. A mensagem da arte avisa isso antes do toque.
       await marcarSaida(db, marcado, ref.revisao);

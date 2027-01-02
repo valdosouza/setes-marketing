@@ -17,7 +17,7 @@ export async function verificarMigracao0007(pool: Pool, origem: string, config: 
       if (arquivo < '0008') await copyFile(join(origem, arquivo), join(migracoes, arquivo));
     }
     expect(await migrateUp(pool, anteriores)).toBe(6);
-    const { arte, ...antiga } = config as { arte: unknown };
+    const { arte, ...antiga } = config as { arte: { palavras: { palavra: string }[] } };
     const datas = 'UTC_TIMESTAMP(), UTC_TIMESTAMP()';
     await pool.query(`INSERT INTO tb_tenant (id, name, slug, created_at, updated_at) VALUES
       (1, 'Setes', 'setes', ${datas}), (2, 'Outro', 'outro', ${datas})`);
@@ -56,7 +56,8 @@ export async function verificarMigracao0007(pool: Pool, origem: string, config: 
     expect(await linha('SELECT caption, tb_idea_carousel_version AS arte FROM tb_post')).toEqual({ caption: 'Antes', arte: null });
     const configs = async () => (await pool.query<RowDataPacket[]>(
       "SELECT config_json->'$.arte' AS arte FROM tb_tenant_config ORDER BY tb_tenant_id"))[0].map((row) => row.arte);
-    expect(await configs()).toEqual([arte, null]);
+    // A palavra VAULT só entra na 0011; a 0007 grava as que existiam na época.
+    expect(await configs()).toEqual([{ ...arte, palavras: arte.palavras.filter((p) => p.palavra !== 'VAULT') }, null]);
 
     await pool.query(`UPDATE tb_post SET script_json = NULL, caption = NULL, keyword = NULL,
       tb_idea_carousel_idea_id = 1, tb_idea_carousel_version = 3`);
@@ -80,7 +81,18 @@ export async function verificarMigracao0007(pool: Pool, origem: string, config: 
       "SELECT config_json->'$.agenda' AS agenda FROM tb_tenant_config ORDER BY tb_tenant_id"))[0].map((row) => row.agenda);
     const calendarios = async () => (await pool.query<RowDataPacket[]>(
       "SELECT config_json->'$.calendario' AS temas FROM tb_tenant_config ORDER BY tb_tenant_id"))[0].map((row) => row.temas);
-    expect(await migrateUp(pool, origem)).toBe(3);
+    expect(await migrateUp(pool, origem)).toBe(4);
+    // A 0011 acrescenta a série da Setes uma vez, sem mexer no que já havia, e a descida a retira.
+    const series = async () => (await pool.query<RowDataPacket[]>(
+      `SELECT JSON_LENGTH(config_json->'$.series') AS series, JSON_LENGTH(config_json->'$.palavras_chave') AS palavras,
+        JSON_LENGTH(config_json->'$.arte.palavras') AS arte FROM tb_tenant_config ORDER BY tb_tenant_id`))[0];
+    const completa = { series: 10, palavras: 7, arte: 10 };
+    expect(await series()).toEqual([completa, completa]);
+    expect(await migrateDown(pool, origem)).toBe(1);
+    expect(await series()).toEqual([{ series: 9, palavras: 6, arte: 9 }, completa]);
+    expect(await migrateUp(pool, origem)).toBe(1);
+    expect(await series()).toEqual([completa, completa]);
+    expect(await migrateDown(pool, origem)).toBe(1);
     expect(await agendas()).toEqual([(config as { agenda: unknown }).agenda, null]);
     expect(await calendarios()).toEqual([(config as { calendario: unknown }).calendario, null]);
     // A descida da 0010 devolve a semana e o dia de montagem anteriores, só para a Setes.

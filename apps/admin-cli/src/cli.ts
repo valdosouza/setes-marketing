@@ -8,6 +8,7 @@ import {
   migrateUp,
   parseMarketingEnv,
   seedTenant,
+  SerieService,
   TenantAdminService
 } from '@setes/marketing-core';
 import { adminHelp, runAdmin } from './admin.js';
@@ -50,7 +51,7 @@ async function main(): Promise<void> {
 
     if (command === 'admin') {
       await runAdmin(new TenantAdminService(pool), subcommand, process.argv.slice(4), env.MARKETING_MEDIA_ROOT,
-        env.MASTER_KEY ? new ConexaoService(pool, env.MASTER_KEY) : undefined);
+        env.MASTER_KEY ? new ConexaoService(pool, env.MASTER_KEY) : undefined, new SerieService(pool));
       return;
     }
 

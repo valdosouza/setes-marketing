@@ -47,7 +47,9 @@ export const TenantConfigPersistidaSchema = z
         id: identifierSchema,
         nome: z.string().trim().min(1),
         pilar_id: identifierSchema,
-        formato: formatSchema
+        formato: formatSchema,
+        /** Partes numeradas, com roteiro pronto. Uma só sai depois da anterior, e nenhuma ideia avulsa entra nela. */
+        em_partes: z.boolean().optional()
       })
     ).min(1),
     rodizio: z.object({

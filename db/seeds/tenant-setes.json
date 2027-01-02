@@ -39,7 +39,8 @@
       { "id": "funciona_assim", "nome": "Funciona assim", "pilar_id": "produto", "formato": "carrossel" },
       { "id": "diario_migracao", "nome": "Diário da migração", "pilar_id": "bastidores", "formato": "reel" },
       { "id": "legado_ia", "nome": "Legado com IA", "pilar_id": "bastidores", "formato": "carrossel" },
-      { "id": "zero_contrato", "nome": "Do zero ao contrato", "pilar_id": "projeto", "formato": "reel" }
+      { "id": "zero_contrato", "nome": "Do zero ao contrato", "pilar_id": "projeto", "formato": "reel" },
+      { "id": "por_dentro_do_vault", "nome": "Princípio do Vault", "pilar_id": "ia", "formato": "carrossel", "em_partes": true }
     ],
     "rodizio": {
       "ancora_semana_iso": "2026-W44",
@@ -117,7 +118,8 @@
       { "palavra": "LEGADO", "destino": "conversa sobre modernização" },
       { "palavra": "PROMPT", "destino": "conteúdo de IA" },
       { "palavra": "PROJETO", "destino": "projeto sob medida" },
-      { "palavra": "WEB", "destino": "ERP web" }
+      { "palavra": "WEB", "destino": "ERP web" },
+      { "palavra": "VAULT", "destino": "conversa sobre centro de inteligência para IA" }
     ],
     "arte": {
       "modelo": "setes",
@@ -130,7 +132,8 @@
         { "serie": "um_dia_loja", "palavra": "DEMO" },
         { "serie": "legado_ia", "palavra": "LEGADO" },
         { "serie": "diario_migracao", "palavra": "LEGADO" },
-        { "serie": "zero_contrato", "palavra": "PROJETO" }
+        { "serie": "zero_contrato", "palavra": "PROJETO" },
+        { "serie": "por_dentro_do_vault", "palavra": "VAULT" }
       ]
     },
     "horarios": {

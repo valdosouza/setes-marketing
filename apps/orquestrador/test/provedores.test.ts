@@ -178,7 +178,7 @@ it('mantém cada post num assunto só e pede outra versão quando a técnica vaz
       classificador: configurarClassificador({ IA_PROVEDOR: 'openai' })
     });
     const pedido = {
-      ideia: 'ERP na web', voz: 'direto', serie: 'Funciona assim', palavra: 'DEMO', ajuste: null, anterior: null, aprovado: null
+      ideia: 'ERP na web', voz: 'direto', serie: 'Funciona assim', palavra: 'DEMO', ajuste: null, anterior: null, aprovado: null, parte: null
     };
     const gerar = async (pilar: string, corrigir: boolean) =>
       (await provedores.gerarCarrossel?.({ ...pedido, pilar }, corrigir))?.dados;
@@ -191,6 +191,9 @@ it('mantém cada post num assunto só e pede outra versão quando a técnica vaz
     expect(instrucoes[0]).toContain('dono ou gerente de loja');
     expect(instrucoes[0]).not.toContain('desenvolvedor para desenvolvedor');
     expect(instrucoes[3]).toContain('software houses e desenvolvedores');
+    expect(instrucoes[3]).not.toContain('série numerada');
+    await provedores.gerarCarrossel?.({ ...pedido, pilar: 'ia', parte: 'Lição 1, parte 2 de 3' }, false);
+    expect(String(requisitar.mock.calls.at(-1)?.[1]?.body)).toContain('série em ordem: Lição 1, parte 2 de 3');
   } finally {
     vi.unstubAllGlobals();
   }

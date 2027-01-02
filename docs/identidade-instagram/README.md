@@ -125,7 +125,7 @@ O bot monta cinco slides com `carrossel.css`, a pedido de Valdo em 2027-01-01. C
 | `projeto` | Planta técnica: grade e moldura, amarelo | Etapas numeradas | Escopo, preço, entrega e teste, em passos |
 
 - **Capa:** gancho e figura do tema dentro do cenário do pilar. São 17 figuras planas, em `apps/captura/src/figuras.ts`, entre elas as dos segmentos (doces, pizza, oficina, mercado e caminhão).
-- **Conteúdo:** três slides numerados. O segundo leva a cor do pilar no fundo inteiro. Os tipos são texto, lista de 3 ou 4 itens, comparação ("Em vez de" e "Faça assim") e prompt.
+- **Conteúdo:** três slides numerados. O segundo leva a cor do pilar no fundo inteiro. Os tipos são texto, lista de 3 ou 4 itens, comparação ("Em vez de" e "Faça assim", com xis e visto, ou dois rótulos do próprio texto, como "Antes" e "Hoje", sem os sinais) e prompt.
 - **Final:** pergunta e palavra-chave num balão de conversa, com a marca completa no cartão branco.
 - **Rodapé:** símbolo, `@webmastersetes`, trilha de posição e seta, sem faixa.
 - **Texto longo:** a capa tem um tamanho intermediário, e qualquer slide tem um menor, com leitura nunca abaixo de 40 px. Se ainda não couber, a arte é recusada.

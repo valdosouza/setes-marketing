@@ -7,10 +7,11 @@ import type { TenantContext } from '../tenant/context.js';
 import { cicloDaSemana, periodoDaSemana } from './calendario.js';
 import { enfileirarCarrossel, lerVersaoDaArte, podeDecidir, serieDaArte } from './carrossel.js';
 import { lerIdeia, mudarIdeia, type Ideia } from './ideias.js';
+import { concluido, espera, lerEpisodio, lerEpisodios, parteAnterior, proximoLivre, soltarEmOrdem } from './episodio.js';
 import { enfileirarPublicacao } from './publicacao.js';
 import { gravarDecisao } from './uso.js';
 import {
-  descreverQuando, horaDeMontar, marcarSaida, postMarcadoDaIdeia, postsNaHora, semanasAdiante, soltarPost, vagasDaSemana, type Vaga
+  descreverQuando, horaDeMontar, marcarSaida, postMarcadoDaIdeia, postsNaHora, semanasAdiante, vagasDaSemana, type Vaga
 } from './vaga.js';
 
 export type TarefaAgenda =
@@ -41,20 +42,30 @@ async function postsDasSemanas(db: TenantScopedRepository, semanas: string[]) {
   return rows;
 }
 
-/** Próxima ideia para a vaga: urgente, depois a que Valdo mandou pelo Telegram, depois a mais antiga. */
-async function proximaIdeia(db: TenantScopedRepository, { config }: ConfigAtiva, pilares: string[]): Promise<Ideia | undefined> {
+/** Próxima ideia para a vaga: urgente, depois a parte da vez da série, depois a do Telegram, depois a mais antiga. */
+async function proximaIdeia(db: TenantScopedRepository, { config }: ConfigAtiva, { pilares, quando }: Vaga): Promise<Ideia | undefined> {
   for (const pilar of pilares) {
-    if (!serieDaArte(config, { pillar: pilar, suggested_series: null })) continue;
+    const avulsa = serieDaArte(config, { pillar: pilar, suggested_series: null }) && await ideiaAvulsa(db, pilar);
+    if (avulsa && avulsa.urgente) return avulsa;
+    for (const { id } of config.series.filter((serie) => serie.em_partes && serie.pilar_id === pilar)) {
+      const parte = proximoLivre(await lerEpisodios(db, id), quando);
+      if (parte) return lerIdeia(db, parte.ideia);
+    }
+    if (avulsa) return avulsa;
+  }
+  return undefined;
+}
+
+async function ideiaAvulsa(db: TenantScopedRepository, pilar: string): Promise<Ideia | undefined> {
     const [rows] = await db.execute<(RowDataPacket & { id: number })[]>(
       `SELECT i.id FROM tb_idea i WHERE i.tb_tenant_id = :tb_tenant_id AND i.status = 'classificada' AND i.pillar = :pilar
           AND i.type <> 'imagem' AND i.deleted = 'N'
           AND NOT EXISTS (SELECT 1 FROM tb_idea_carousel c WHERE c.tb_tenant_id = i.tb_tenant_id AND c.tb_idea_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM tb_idea_episode e WHERE e.tb_tenant_id = i.tb_tenant_id AND e.tb_idea_id = i.id)
           AND NOT EXISTS (SELECT 1 FROM tb_idea_proposal o WHERE o.tb_tenant_id = i.tb_tenant_id AND o.tb_idea_id = i.id)
         ORDER BY i.urgent DESC, i.origin = 'telegram' DESC, i.created_at, i.id LIMIT 1`, { pilar }
     );
-    if (rows[0]) return lerIdeia(db, rows[0].id);
-  }
-  return undefined;
+  return rows[0] && lerIdeia(db, rows[0].id);
 }
 
 async function criarPost(
@@ -112,8 +123,8 @@ export class AgendaService {
     const tarefas: TarefaAgenda[] = [];
     if (ativa.config.agenda) {
       const montar = semanasAdiante(agora, ativa.fuso, 2).filter((semana) => horaDeMontar(ativa.config, semana, ativa.fuso) <= agora);
-      for (const { pilares } of await vagasLivres(db, ativa, montar, agora)) {
-        if (!(await proximaIdeia(db, ativa, pilares))) continue;
+      for (const vaga of await vagasLivres(db, ativa, montar, agora)) {
+        if (!(await proximaIdeia(db, ativa, vaga))) continue;
         await this.preencher(context, montar, agora);
         break;
       }
@@ -125,7 +136,8 @@ export class AgendaService {
       }
     }
     for (const post of await postsNaHora(db, agora)) {
-      if (post.status === 'agendado' && agora.getTime() - post.quando.getTime() <= tolerancia) await this.liberar(context, post.ideia, agora);
+      if (post.status === 'agendado' && agora.getTime() - post.quando.getTime() <= tolerancia &&
+          !(await parteAnterior(db, post.ideia))) await this.liberar(context, post.ideia, agora);
       else tarefas.push({ tipo: 'encerrar_post', tenant_id: context.tenantId, id: post.id, revisao: post.versao });
     }
     return tarefas;
@@ -135,10 +147,14 @@ export class AgendaService {
     return inTenantTransaction(this.pool, context, async (db) => {
       const ativa = await lerConfigAtiva(db);
       for (const vaga of await vagasLivres(db, ativa, semanas, agora)) {
-        const ideia = await proximaIdeia(db, ativa, vaga.pilares);
+        const ideia = await proximaIdeia(db, ativa, vaga);
         if (!ideia) continue;
         await criarPost(db, ativa, vaga, ideia);
         await enfileirarCarrossel(db, ideia.id, ativa.config);
+        // Só uma parte de série chega aqui com a arte já aprovada: ela mudou de dia, não de conteúdo.
+        const arte = await lerVersaoDaArte(db, ideia.id);
+        const post = arte?.status === 'aprovada' ? await postMarcadoDaIdeia(db, ideia.id) : undefined;
+        if (arte && post) await marcarSaida(db, post, arte.version);
       }
     });
   }
@@ -202,13 +218,18 @@ export class AgendaService {
       blocos.push('Semana de ' + periodoDaSemana(semana) + (montagem > agora
         ? '\nVou montar na ' + descreverQuando(montagem, ativa.fuso) + '.' : '\n' + await this.linhas(db, ativa, semana)));
     }
+    for (const { id, nome } of ativa.config.series.filter(({ em_partes }) => em_partes)) {
+      const parada = (await lerEpisodios(db, id)).find((parte) => !concluido(parte) && !parte.quando);
+      const motivo = parada && espera(parada);
+      if (motivo) blocos.push('A série ' + nome + ' está parada: a ideia #' + parada.ideia + ' ' + motivo + '.');
+    }
     return blocos.join('\n\n') + '\n\nPara tirar um post da agenda, mande /tirar ID.';
   }
 
   /** Próximo dia livre para a ideia, por extenso. Nada quando ela já está na agenda ou não há vaga. */
   async diaLivre(context: TenantContext, ideiaId: number, agora = this.relogio()): Promise<string | undefined> {
     const db = new TenantScopedRepository(this.pool, context);
-    if (await postMarcadoDaIdeia(db, ideiaId)) return undefined;
+    if (await postMarcadoDaIdeia(db, ideiaId) || await lerEpisodio(db, ideiaId)) return undefined;
     const vaga = await this.vagaDaIdeia(db, ideiaId, agora);
     return vaga && descreverQuando(vaga.quando, (await lerConfigAtiva(db)).fuso);
   }
@@ -229,6 +250,7 @@ export class AgendaService {
       const { fuso } = ativa;
       const marcado = await postMarcadoDaIdeia(db, ref.id);
       if (marcado) return { mensagem: 'Já está na agenda: ' + descreverQuando(marcado.quando, fuso) + '.', retirar: true };
+      if (await lerEpisodio(db, ref.id)) return { mensagem: 'As partes da série entram na agenda sozinhas, em ordem. Veja em /serie.', retirar: true };
       const arte = await lerVersaoDaArte(db, ref.id);
       if (arte?.version !== ref.revisao || arte.status !== 'aprovada') return { mensagem: 'Esta versão não está aprovada.', retirar: true };
       const ideia = await lerIdeia(db, ref.id);
@@ -259,9 +281,17 @@ export class AgendaService {
           AND status = 'pendente' AND deleted = 'N'`, { id: ideiaId }
       );
       if (saindo.length) return 'A publicação da ideia #' + ideiaId + ' já começou.';
-      await soltarPost(db, post);
+      await soltarEmOrdem(db, post);
       await gravarDecisao(db, { job: 'tirar_da_agenda', entidade: 'post', entidade_id: post.id,
         dados: { ideia_id: ideiaId, vinculo_id: vinculo.id } });
+      if (await lerEpisodio(db, ideiaId)) {
+        await db.execute(
+          `UPDATE tb_idea_episode SET held = 'S', updated_at = UTC_TIMESTAMP()
+            WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_id = :ideia`, { ideia: ideiaId }
+        );
+        return 'Tirei a ideia #' + ideiaId + ' da agenda. A série espera nesta parte, e as seguintes saíram junto. ' +
+          'Para retomar, mande /serie continuar.';
+      }
       return 'Tirei a ideia #' + ideiaId + ' da agenda. Se houver outra ideia do assunto, ela entra no lugar.';
     });
   }
@@ -273,6 +303,15 @@ export class AgendaService {
     if (!post) return undefined;
     const quando = descreverQuando(post.quando, (await lerConfigAtiva(db)).fuso);
     const arte = await lerVersaoDaArte(db, post.ideia);
+    const parte = await lerEpisodio(db, post.ideia);
+    if (parte) {
+      const anterior = await parteAnterior(db, post.ideia);
+      const motivo = anterior ? 'a parte anterior, ideia #' + anterior.ideia + ', ainda não saiu'
+        : post.status === 'agendado' ? 'o serviço estava fora do ar'
+          : arte?.status === 'enviada' ? 'a arte não foi aprovada a tempo' : 'a arte não ficou pronta';
+      return { texto: 'O post de ' + quando + ' não saiu, porque ' + motivo + '. É a ideia #' + post.ideia + ', ' + parte.rotulo +
+        '. A série não pula: ela e as seguintes vão para os próximos dias livres. Veja em /serie.', ideia: post.ideia };
+    }
     if (post.status === 'agendado') {
       return { texto: 'O post da ideia #' + post.ideia + ' devia ter saído ' + quando +
         ', mas o serviço estava fora do ar. Quer publicar agora?', ideia: post.ideia, versao: arte?.version };
@@ -287,7 +326,11 @@ export class AgendaService {
     await inTenantTransaction(this.pool, context, async (db) => {
       const post = (await postsNaHora(db, agora)).find(({ id }) => id === postId);
       if (!post) return;
-      if (post.status === 'aguardando_aprovacao') return soltarPost(db, post);
+      // Uma parte de série volta para a fila mesmo aprovada, porque as seguintes dependem dela.
+      if (post.status === 'aguardando_aprovacao' || await lerEpisodio(db, post.ideia)) {
+        await soltarEmOrdem(db, post);
+        return;
+      }
       await db.execute(
         `UPDATE tb_post SET status = 'falhou', updated_at = UTC_TIMESTAMP()
           WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND status = 'agendado' AND deleted = 'N'`, { id: postId }

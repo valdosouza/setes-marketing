@@ -79,6 +79,10 @@ const temVinculo = `EXISTS (
     AND pi.deleted = 'N' AND p.deleted = 'N' AND p.status <> 'descartado'
 )`;
 
+/** As partes de uma série têm a própria lista, em /serie. Aqui elas esconderiam as ideias de Valdo. */
+const foraDeSerie = `NOT EXISTS (SELECT 1 FROM tb_idea_episode e
+  WHERE e.tb_tenant_id = tb_idea.tb_tenant_id AND e.tb_idea_id = tb_idea.id)`;
+
 export async function temPostAtivo(db: TenantScopedRepository, id: number): Promise<boolean> {
   const [rows] = await db.execute<RowDataPacket[]>(
     `SELECT id FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND ${temVinculo}`, { id }
@@ -90,7 +94,7 @@ export async function consultarIdeias(
   db: TenantScopedRepository, input: FiltrarIdeias, focos: string[] = [], somenteSemPost = false
 ): Promise<Ideia[]> {
   const filtro = filtros.parse(input);
-  const conditions = ["tb_tenant_id = :tb_tenant_id", "deleted = 'N'"];
+  const conditions = ["tb_tenant_id = :tb_tenant_id", "deleted = 'N'", foraDeSerie];
   if (somenteSemPost) conditions.push('NOT ' + temVinculo);
   const params: Parameters = {};
   if (filtro.status) {
@@ -220,7 +224,7 @@ export class IdeiaService {
       const papel = await confirmarVinculo(db, vinculo.id, canal);
       const filtro = papel === 'aprovador' ? '' : 'AND tb_channel_link_author_id = :autor';
       const [rows] = await db.execute<LinhaIdeia[]>(
-        `SELECT ${campos} FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id AND deleted = 'N' ${filtro}
+        `SELECT ${campos} FROM tb_idea WHERE tb_tenant_id = :tb_tenant_id AND deleted = 'N' AND ${foraDeSerie} ${filtro}
           ORDER BY created_at DESC, id DESC LIMIT 5`, { autor: vinculo.id }
       );
       return rows.map(paraIdeia);
