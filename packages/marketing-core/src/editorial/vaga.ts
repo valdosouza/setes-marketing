@@ -91,6 +91,15 @@ export async function soltarPost(db: TenantScopedRepository, post: PostMarcado):
   if (ideia.status === 'em_pauta') await mudarIdeia(db, ideia, 'classificada');
 }
 
+/** A arte aprovada vai mudar: o post guarda o dia e volta a esperar a aprovação. */
+export async function reabrirPost(db: TenantScopedRepository, post: PostMarcado): Promise<void> {
+  await db.execute(
+    `UPDATE tb_post SET status = :estado, tb_idea_carousel_idea_id = NULL, tb_idea_carousel_version = NULL,
+      updated_at = UTC_TIMESTAMP() WHERE tb_tenant_id = :tb_tenant_id AND id = :id AND deleted = 'N'`,
+    { id: post.id, estado: transicaoPost(transicaoPost(post.status, 'rascunho'), 'aguardando_aprovacao') }
+  );
+}
+
 /** Liga o post à versão aprovada e marca a saída. */
 export async function marcarSaida(db: TenantScopedRepository, post: PostMarcado, versaoDaArte: number): Promise<void> {
   await db.execute(

@@ -84,6 +84,8 @@ export interface CanalMensagem {
   /** `diaLivre` acrescenta o botão que põe a arte na agenda. */
   oferecerPublicacao?(chat: string, texto: string, id: number, versao: number, diaLivre?: string): Promise<void>;
   pedirResposta?(chat: string, texto: string): Promise<void>;
+  enviarAlbum?(chat: string, imagens: readonly Uint8Array[]): Promise<void>;
+  enviarDecisoes?(chat: string, texto: string, id: number, versao: number): Promise<void>;
 }
 
 export class RecusaCaptura extends Error {}

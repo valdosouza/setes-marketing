@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import type { ImagensCarrossel, RoteiroCarrossel, SlideConteudo, TenantContext } from '@setes/marketing-core';
 import { desenharFigura, desenharFundo } from './figuras.js';
-import { armazenamentoLocal } from './midia.js';
+import { armazenamentoLocal, leitorDeArte } from './midia.js';
 
 const identidade = fileURLToPath(new URL('../../../docs/identidade-instagram/', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -193,16 +193,6 @@ export function criarRenderArte(raiz: string, executavel?: string) {
       fila = proximo.catch(() => undefined);
       return proximo;
     },
-    async carregar(context: TenantContext, imagens: ImagensCarrossel): Promise<Buffer[]> {
-      async function ler(meta: ImagensCarrossel[number]) {
-        if (!meta.caminho.startsWith(context.tenantId + '/') || !/^\d+\/[a-f0-9]{64}\.png$/.test(meta.caminho)) {
-          throw new Error('Arte fora da pasta do cliente');
-        }
-        const bytes = await readFile(join(raiz, meta.caminho));
-        if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw new Error('Arte alterada');
-        return bytes;
-      }
-      return Promise.all(imagens.map(ler));
-    }
+    carregar: leitorDeArte(raiz)
   };
 }

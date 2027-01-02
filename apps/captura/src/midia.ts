@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { ArmazenarMidia } from '@setes/marketing-core';
+import type { ArmazenarMidia, CarregarArte } from '@setes/marketing-core';
 
 export function armazenamentoLocal(root: string): ArmazenarMidia {
   const configurado = resolve(root);
@@ -25,4 +25,16 @@ export function armazenamentoLocal(root: string): ArmazenarMidia {
     }
     return tenant + '/' + nome;
   };
+}
+
+/** Lê as imagens da arte só da pasta do cliente e confere que são as gravadas. */
+export function leitorDeArte(raiz: string) {
+  return (async (context, imagens) => Promise.all(imagens.map(async (meta) => {
+    if (!meta.caminho.startsWith(context.tenantId + '/') || !/^\d+\/[a-f0-9]{64}\.png$/.test(meta.caminho)) {
+      throw new Error('Arte fora da pasta do cliente');
+    }
+    const bytes = await readFile(join(raiz, meta.caminho));
+    if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw new Error('Arte alterada');
+    return bytes;
+  }))) satisfies CarregarArte;
 }

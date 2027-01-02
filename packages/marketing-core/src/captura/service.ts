@@ -1,4 +1,4 @@
-import type { AcaoCarrossel, CarrosselService, ResultadoDecisao } from '../editorial/carrossel.js';
+import type { AcaoCarrossel, CarrosselService, ImagensCarrossel, ResultadoDecisao } from '../editorial/carrossel.js';
 import type { AgendaService } from '../editorial/agenda.js';
 import type { PublicacaoService } from '../editorial/publicacao.js';
 import type { PropostaService } from '../editorial/propostas.js';
@@ -13,6 +13,8 @@ import {
 } from './canal.js';
 
 export type ArmazenarMidia = (context: TenantContext, chave: string, arquivo: ArquivoCanal) => Promise<string>;
+
+export type CarregarArte = (context: TenantContext, imagens: ImagensCarrossel) => Promise<readonly Uint8Array[]>;
 
 const instrucao = 'Vincule este chat com /vincular CÓDIGO.';
 
@@ -54,7 +56,8 @@ export class CapturaService {
     private readonly publicacoes?: PublicacaoService,
     private readonly semanas?: SemanaService,
     private readonly agenda?: AgendaService,
-    private readonly series?: SerieService
+    private readonly series?: SerieService,
+    private readonly carregarArte?: CarregarArte
   ) {}
 
   async receber(canal: CanalMensagem, mensagem: MensagemRecebida): Promise<void> {
@@ -93,16 +96,35 @@ export class CapturaService {
     }
     // Sem Instagram ligado, a aprovação termina aqui. Se a oferta se perder, /publicar ID a mostra de novo.
     if (resultado.aprovada && !resultado.agendada) await this.oferecerPublicacao(canal, vinculo, clique.chat, id).catch(() => undefined);
-    if (resultado.pedirAjuste) {
-      const numero = id + '-' + revisao;
-      const pedido = 'Ajuste da arte ' + numero + '\nResponda a esta mensagem com a mudança desejada.';
-      try {
-        if (!canal.pedirResposta) throw new Error('Resposta forçada indisponível');
-        await canal.pedirResposta(clique.chat, pedido);
-      } catch {
-        await canal.enviar(clique.chat, 'Envie /ajuste ' + numero + ' seguido da alteração desejada.');
-      }
+    if (resultado.pedirAjuste) await this.pedirAjuste(canal, clique.chat, id, revisao);
+  }
+
+  private async pedirAjuste(canal: CanalMensagem, chat: string, id: number, revisao: number) {
+    const numero = id + '-' + revisao;
+    const pedido = 'Ajuste da arte ' + numero + '\nResponda a esta mensagem com a mudança desejada.';
+    try {
+      if (!canal.pedirResposta) throw new Error('Resposta forçada indisponível');
+      await canal.pedirResposta(chat, pedido);
+    } catch {
+      await canal.enviar(chat, 'Envie /ajuste ' + numero + ' seguido da alteração desejada.');
     }
+  }
+
+  private async reenviarArte(canal: CanalMensagem, carrosseis: CarrosselService, vinculo: VínculoCanal, chat: string, id: number) {
+    const { mensagem, arte } = await carrosseis.reenviar(vinculo, id);
+    if (!arte) return mensagem;
+    // Uma falha vira resposta. Se virasse erro, o Telegram repetiria o pedido e as imagens chegariam em dobro.
+    try {
+      if (!this.carregarArte || !canal.enviarAlbum || !canal.enviarDecisoes) throw new Error('Reenvio indisponível');
+      await canal.enviarAlbum(chat, await this.carregarArte(vinculo.context, arte.imagens));
+      const texto = mensagem + '\n\n' + arte.legenda;
+      if (arte.pede === 'decisao') await canal.enviarDecisoes(chat, texto, id, arte.versao);
+      else await canal.enviar(chat, texto);
+      if (arte.pede === 'ajuste') await this.pedirAjuste(canal, chat, id, arte.versao);
+    } catch {
+      return 'Não consegui mandar a arte da ideia #' + id + ' inteira. Espere um pouco e mande /revisar ' + id + ' de novo.';
+    }
+    return undefined;
   }
 
   private async oferecerPublicacao(canal: CanalMensagem, vinculo: VínculoCanal, chat: string, id: number) {
@@ -139,6 +161,13 @@ export class CapturaService {
         if (!ref || argumentos.length < 2) return 'Use /ajuste ID-VERSÃO seguido do pedido.';
         const pedido = texto.replace(/^\/ajuste\s+\S+\s+/u, '');
         return this.carrosseis.ajustar(vinculo, ref, pedido);
+      }
+      if (comando === '/revisar') {
+        // Aceita também o número como aparece nas mensagens: #12.
+        const id = numeroPositivo(argumentos[0]?.replace(/^#/, ''));
+        if (!id) return 'Use /revisar ID para receber a arte de novo, ou /revisar ID e a mudança para refazer.';
+        return argumentos.length === 1 ? this.reenviarArte(canal, this.carrosseis, vinculo, mensagem.chat, id)
+          : this.carrosseis.revisar(vinculo, id, texto.replace(/^\/revisar\s+\S+\s+/u, ''));
       }
       if (comando === '/publicar' && this.publicacoes) {
         const id = numeroPositivo(argumentos[0]);
@@ -214,7 +243,7 @@ export class CapturaService {
     }
     if (comando && comando !== '/urgente') {
       const daSemana = (this.agenda ? '/agenda, /tirar ID, ' : '') + (this.series ? '/serie, ' : '') + (this.semanas ? '/semana, /tema NÚMERO, ' : '');
-      if (this.carrosseis) return 'Comandos: ' + daSemana + '/ideias, /gerar ID, /arte ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
+      if (this.carrosseis) return 'Comandos: ' + daSemana + '/ideias, /gerar ID, /arte ID, /revisar ID, /ajuste, /publicar ID, /urgente e /descartar ID.';
       if (this.propostas && canal.nome === 'telegram') {
         return 'Comandos disponíveis: ' + daSemana + '/ideias, /urgente TEXTO, /descartar ID, /gerar ID e /aprovar.';
       }

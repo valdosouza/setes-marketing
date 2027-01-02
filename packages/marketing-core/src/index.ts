@@ -42,7 +42,7 @@ export { UsoService, DecisaoLogService, type Consumo, type DecisaoIA } from './e
 export {
   VinculoCanalService, RecusaCaptura, type CanalMensagem, type ArquivoCanal, type MensagemRecebida, type CliqueCanal
 } from './captura/canal.js';
-export { CapturaService, type ArmazenarMidia } from './captura/service.js';
+export { CapturaService, type ArmazenarMidia, type CarregarArte } from './captura/service.js';
 export { ProcessamentoService, type Tarefa, type TarefaIdeia, type TarefaSemana } from './processamento/service.js';
 export { PropostaService, formatarPropostas, type TarefaProposta } from './editorial/propostas.js';
 export {

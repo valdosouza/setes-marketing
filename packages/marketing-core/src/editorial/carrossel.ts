@@ -10,7 +10,7 @@ import type { TenantContext } from '../tenant/context.js';
 import { gravarDecisao, gravarUso, type Consumo } from './uso.js';
 import { motivoDaRecusa } from './recusa.js';
 import { lerEpisodio, soltarEmOrdem, type Episodio } from './episodio.js';
-import { descreverQuando, marcarSaida, postMarcadoDaIdeia } from './vaga.js';
+import { descreverQuando, marcarSaida, postMarcadoDaIdeia, reabrirPost } from './vaga.js';
 
 const textoSlide = z.string().trim().min(1).max(100)
   .refine(texto => texto.split(/\s+/u).length <= 8 && !/[\p{Extended_Pictographic}\r\n]/u.test(texto));
@@ -70,6 +70,11 @@ export type ResultadoDecisao = {
   /** A aprovação já marcou o dia e a hora de sair. */
   agendada?: boolean;
 };
+/** O que `/revisar ID` manda de novo. Sem `arte`, só a mensagem. */
+export type Reenvio = {
+  mensagem: string;
+  arte?: { versao: number; imagens: ImagensCarrossel; legenda: string; pede?: 'decisao' | 'ajuste' };
+};
 export type AcaoCarrossel = 'aprovar' | 'ajustar' | 'descartar';
 export type PedidoCarrossel = {
   ideia: string; voz: string; pilar: string; serie: string; palavra: string; ajuste: string | null; anterior: RoteiroCarrossel | null;
@@ -119,7 +124,7 @@ async function ultimo(db: TenantScopedRepository, id: number) {
   return rows[0];
 }
 
-// A versão aprovada não muda mais: nenhum fluxo reabre nem substitui uma arte com esse estado.
+// O conteúdo de uma versão nunca muda. Só `revisar` substitui uma versão aprovada, e recusa se um post já depende dela.
 export async function lerArteAprovada(db: TenantScopedRepository, id: number, config: TenantConfig) {
   const atual = await ultimo(db, id);
   if (atual?.status !== 'aprovada') throw new Error('A ideia não tem arte aprovada');
@@ -163,6 +168,30 @@ export async function podeDecidir(db: TenantScopedRepository, vinculo: VínculoC
 const filtro = "tb_tenant_id = :tb_tenant_id AND tb_idea_id = :id AND version = :revisao AND deleted = 'N'";
 function parametros(ref: Referencia) { return { id: ref.id, revisao: ref.revisao }; }
 
+async function marcarEntrega(db: TenantScopedRepository, ref: Referencia, vinculo: number, passo: 1 | 2, estado: 'pronta' | 'enviada') {
+  const [result] = await db.execute<ResultSetHeader>(
+    "UPDATE tb_idea_carousel SET delivery_json = JSON_SET(COALESCE(delivery_json, JSON_OBJECT()), :chave, :passo), " +
+    "updated_at = UTC_TIMESTAMP() WHERE " + filtro + " AND status = :estado",
+    { ...parametros(ref), chave: '$."' + vinculo + '"', passo, estado }
+  );
+  return result.affectedRows === 1;
+}
+async function criarAjuste(db: TenantScopedRepository, ref: Referencia, hash: string, ajuste: string) {
+  await db.execute("UPDATE tb_idea_carousel SET status = 'substituida', updated_at = UTC_TIMESTAMP() WHERE " + filtro, parametros(ref));
+  await db.execute(
+    "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, adjustment, created_at, updated_at) " +
+    "VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :ajuste, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+    { id: ref.id, versao: ref.revisao + 1, hash, ajuste }
+  );
+}
+async function lerPublicacao(db: TenantScopedRepository, ref: Referencia) {
+  const [rows] = await db.execute<(RowDataPacket & { status: 'pendente' | 'publicada' | 'falhou'; container_id: string | null })[]>(
+    "SELECT status, container_id FROM tb_idea_carousel_publication WHERE tb_tenant_id = :tb_tenant_id " +
+    "AND tb_idea_carousel_idea_id = :id AND tb_idea_carousel_version = :revisao AND deleted = 'N'", parametros(ref)
+  );
+  return rows[0];
+}
+
 export async function enfileirarCarrossel(db: TenantScopedRepository, id: number, config: TenantConfig) {
   const ideia = await fonte(db, id);
   const base = ideia && serieDaArte(config, ideia);
@@ -189,7 +218,7 @@ export class CarrosselService {
       if (!base) return 'Ainda não há uma série de carrossel e palavra de direct para esta ideia.';
       const atual = await ultimo(db, id);
       if (atual && atual.status !== 'falhou' && atual.status !== 'descartada') {
-        return 'A arte da ideia #' + id + ' já existe (versão ' + atual.version + ', ' + atual.status + ').';
+        return 'A arte da ideia #' + id + ' já existe (versão ' + atual.version + ', ' + atual.status + '). Para receber de novo, mande /revisar ' + id + '.';
       }
       let roteiro: RoteiroCarrossel | null = null;
       if (daPropostaAprovada) {
@@ -311,12 +340,7 @@ export class CarrosselService {
 
   confirmarEnvio(context: TenantContext, ref: Referencia, vinculo: number, passo: 1 | 2) {
     return inTenantTransaction(this.pool, context, async db => {
-      const [result] = await db.execute<ResultSetHeader>(
-        "UPDATE tb_idea_carousel SET delivery_json = JSON_SET(COALESCE(delivery_json, JSON_OBJECT()), :chave, :passo), " +
-        "updated_at = UTC_TIMESTAMP() WHERE " + filtro + " AND status = 'pronta'",
-        { ...parametros(ref), chave: '$."' + vinculo + '"', passo }
-      );
-      return result.affectedRows === 1;
+      return marcarEntrega(db, ref, vinculo, passo, 'pronta');
     });
   }
 
@@ -374,18 +398,80 @@ export class CarrosselService {
       if (!ajuste.success) return 'Descreva o ajuste em até 1.000 caracteres.';
       const atual = await ultimo(db, ref.id);
       if (!atual || atual.version !== ref.revisao || atual.status !== 'ajustando' || atual.tb_channel_link_decider_id !== vinculo.id) {
-        return 'Não há ajuste pendente desta versão para este chat.';
+        return 'Não há ajuste pendente desta versão para este chat. Para mudar assim mesmo, mande /revisar ' + ref.id + ' e a mudança.';
       }
       const ideia = await fonte(db, ref.id);
       if (!ideia || hashFonte(ideia) !== atual.source_hash) return 'A ideia mudou desde a geração.';
-      await db.execute("UPDATE tb_idea_carousel SET status = 'substituida', updated_at = UTC_TIMESTAMP() WHERE " +
-        filtro, parametros(ref));
-      await db.execute(
-        "INSERT INTO tb_idea_carousel (tb_tenant_id, tb_idea_id, version, status, source_hash, adjustment, created_at, updated_at) " +
-        "VALUES (:tb_tenant_id, :id, :versao, 'pendente', :hash, :ajuste, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
-        { id: ref.id, versao: ref.revisao + 1, hash: atual.source_hash, ajuste: ajuste.data }
-      );
+      await criarAjuste(db, ref, atual.source_hash, ajuste.data);
       return 'Ajuste recebido. Vou gerar a versão ' + (ref.revisao + 1) + '.';
+    });
+  }
+
+  /** A última versão, para mandar de novo a quem pediu. Não muda o estado da arte. */
+  reenviar(vinculo: VínculoCanal, id: number): Promise<Reenvio> {
+    return inTenantTransaction<Reenvio>(this.pool, vinculo.context, async db => {
+      if (!(await podeDecidir(db, vinculo))) return { mensagem: 'Só um aprovador pode revisar a arte.' };
+      const atual = await ultimo(db, id);
+      if (!atual) {
+        return { mensagem: await fonte(db, id) ? 'A ideia #' + id + ' ainda não tem arte. Mande /gerar ' + id + '.' : await motivoDaRecusa(db, id) };
+      }
+      const nome = 'Arte da ideia #' + id + ' · versão ' + atual.version;
+      if (atual.status === 'pendente' || atual.status === 'pronta') return { mensagem: nome + ' está em preparo. Ela chega aqui sozinha.' };
+      if (atual.status === 'falhou') return { mensagem: nome + ' falhou. Mande /gerar ' + id + ' para tentar de novo.' };
+      const arte = { versao: atual.version, imagens: imagensSchema.parse(atual.images_json), legenda: roteiroSchema.parse(atual.script_json).legenda };
+      const mudar = ' Para mudar, mande /revisar ' + id + ' e a mudança.';
+      const marcado = await postMarcadoDaIdeia(db, id);
+      const quando = marcado && descreverQuando(marcado.quando, (await lerConfigAtiva(db)).fuso);
+      if (atual.status === 'enviada') {
+        // Quem entrou depois da entrega também passa a poder decidir, porque a arte chega a ele agora.
+        await marcarEntrega(db, { id, revisao: atual.version }, vinculo.id, 2, 'enviada');
+        return { mensagem: nome + (quando ? '\nSe você aprovar, sai ' + quando + '.' : ''), arte: { ...arte, pede: 'decisao' } };
+      }
+      if (atual.status === 'ajustando') {
+        const meu = atual.tb_channel_link_decider_id === vinculo.id;
+        return { mensagem: nome + (meu ? '\nEspera você dizer o que mudar.' : '\nOutro aprovador está ajustando.'),
+          arte: meu ? { ...arte, pede: 'ajuste' } : arte };
+      }
+      if (atual.status === 'descartada') return { mensagem: nome + '\nVocê descartou.' + mudar, arte };
+      const publicacao = await lerPublicacao(db, { id, revisao: atual.version });
+      const situacao = publicacao?.status === 'publicada' ? 'Já está no Instagram.'
+        : publicacao?.status === 'pendente' ? 'A publicação está em andamento.'
+          : 'Aprovada' + (quando ? '. Sai ' + quando : '') + '.' + mudar;
+      return { mensagem: nome + '\n' + situacao, arte };
+    });
+  }
+
+  /** Cria outra versão com a mudança pedida, mesmo de uma arte aprovada. A nova precisa de aprovação para sair. */
+  revisar(vinculo: VínculoCanal, id: number, texto: string): Promise<string> {
+    return inTenantTransaction(this.pool, vinculo.context, async db => {
+      if (!(await podeDecidir(db, vinculo))) return 'Só um aprovador pode revisar a arte.';
+      const ajuste = z.string().trim().min(1).max(1000).safeParse(texto);
+      if (!ajuste.success) return 'Descreva a mudança em até 1.000 caracteres.';
+      const ideia = await fonte(db, id);
+      if (!ideia) return motivoDaRecusa(db, id);
+      const atual = await ultimo(db, id);
+      if (!atual) return 'A ideia #' + id + ' ainda não tem arte. Mande /gerar ' + id + '.';
+      if (atual.status === 'pendente' || atual.status === 'pronta') {
+        return 'A versão ' + atual.version + ' está em preparo. Espere ela chegar para pedir a mudança.';
+      }
+      const ref = { id, revisao: atual.version };
+      const publicacao = await lerPublicacao(db, ref);
+      if (publicacao && publicacao.status !== 'falhou') return 'A publicação desta arte já começou. Não dá mais para mudar.';
+      // Com um envio em dúvida, outra versão poderia repetir um post que já saiu.
+      if (publicacao?.container_id) return 'Não sei se esta arte já saiu. Mande /publicar ' + id + ' para eu conferir antes de mudar.';
+      const marcado = await postMarcadoDaIdeia(db, id);
+      const [dependentes] = await db.execute<(RowDataPacket & { id: number })[]>(
+        "SELECT id FROM tb_post WHERE tb_tenant_id = :tb_tenant_id AND tb_idea_carousel_idea_id = :id AND tb_idea_carousel_version = :revisao " +
+        "AND scheduled_at IS NULL AND status NOT IN ('publicado','descartado') AND deleted = 'N' LIMIT 1", parametros(ref)
+      );
+      if (dependentes[0]) return 'O post #' + dependentes[0].id + ', montado à mão, usa esta arte. Troque a arte dele antes de mudar.';
+      if (marcado?.status === 'agendado') await reabrirPost(db, marcado);
+      await criarAjuste(db, ref, hashFonte(ideia), ajuste.data);
+      await gravarDecisao(db, { job: 'revisar_carrossel', entidade: 'ideia', entidade_id: id,
+        dados: { versao: ref.revisao, estado: atual.status, vinculo_id: vinculo.id } });
+      const quando = marcado && descreverQuando(marcado.quando, (await lerConfigAtiva(db)).fuso);
+      return 'Mudança recebida. Vou gerar a versão ' + (ref.revisao + 1) + ' da ideia #' + id + '.' +
+        (atual.status === 'aprovada' ? ' A versão aprovada não vale mais: aprove a nova para ela sair' + (quando ? ' ' + quando : '') + '.' : '');
     });
   }
 }

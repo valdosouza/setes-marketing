@@ -26,6 +26,7 @@ import { verificarCarrossel } from '../../../apps/orquestrador/test/verificar-ca
 import { verificarPublicacao } from '../../../apps/orquestrador/test/verificar-publicacao.js';
 import { verificarAgenda } from '../../../apps/orquestrador/test/verificar-agenda.js';
 import { verificarSerie } from '../../../apps/orquestrador/test/verificar-serie.js';
+import { verificarRevisar } from '../../../apps/orquestrador/test/verificar-revisar.js';
 import { verificarArteNoPost } from '../../../apps/orquestrador/test/verificar-arte-no-post.js';
 import { verificarFluxo } from '../../../apps/orquestrador/test/verificar-fluxo.js';
 import { verificarInspector, verificarMcp } from '../../../mcps/ideias/test/verificar-mcp.js';
@@ -494,6 +495,12 @@ it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
 it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
   'publica a série em partes sempre na ordem', async () => {
     await verificarSerie(pool, await loadTenantSeed(dbPath('seeds/tenant-setes.json')), process.env.MARKETING_TEST_REDIS_URL ?? '');
+  }, 60_000
+);
+
+it.skipIf(!testDb || !process.env.MARKETING_TEST_REDIS_URL)(
+  'reenvia a arte e refaz até a aprovada com /revisar', async () => {
+    await verificarRevisar(pool, await loadTenantSeed(dbPath('seeds/tenant-setes.json')), process.env.MARKETING_TEST_REDIS_URL ?? '');
   }, 60_000
 );
 

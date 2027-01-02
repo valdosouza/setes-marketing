@@ -22,6 +22,7 @@ Uma arte aprovada fora da agenda oferece dois botões: **Publicar agora** e **Ag
 | Hora marcada | O pedido de publicação é criado em nome de quem aprovou, uma vez só |
 | Falha ao publicar | O post passa a `falhou`, o bot avisa e oferece **Publicar agora**. A agenda não insiste |
 | Serviço fora do ar | Até três horas de atraso o post ainda sai. Depois disso, o bot pergunta |
+| `/revisar ID` e a mudança, numa arte aprovada | O post guarda o dia e volta a esperar a aprovação. Sem ela, não sai |
 | Ideia alterada depois da aprovação | Não sai. Vale a mesma conferência do **Publicar agora** |
 | Limite do cliente | `limites.posts_semana` vale para a agenda |
 | Cliente sem `agenda` na configuração | Nada é montado nem publicado sozinho |

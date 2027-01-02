@@ -62,6 +62,12 @@ Registre o webhook com `allowed_updates` contendo `message` e `callback_query`.
 - O bot envia os cinco slides, depois a legenda com **Aprovar**, **Ajustar**
   e **Descartar**. Ao tocar em **Ajustar**, responda à pergunta do bot com a
   alteração desejada. Também vale `/ajuste ID-VERSÃO TEXTO`.
+- `/revisar ID` manda de novo a última versão da arte, com a situação dela. Os
+  botões vêm junto se ela espera decisão. `/revisar ID TEXTO` refaz a arte com a
+  mudança, mesmo aprovada ou descartada. A versão nova precisa de aprovação, e o
+  dia marcado na agenda é mantido. O comando recusa a mudança se a arte já foi ou
+  está sendo publicada, se o último envio ficou em dúvida ou se um post montado à
+  mão usa a arte.
 - Os PNGs originais de 1080 × 1350 ficam na mídia local do cliente. O layout
   é o da Setes. A legenda vai até 1.500 caracteres. A palavra-chave sai da
   série, pela tabela `arte.palavras` da configuração do cliente. Um pilar sem

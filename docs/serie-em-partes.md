@@ -18,7 +18,7 @@ Uma série em partes é um conteúdo com ordem: cada post só sai depois que o a
 | Parte sem aprovação até a hora | Não sai. As partes seguintes andam junto, e a já aprovada continua aprovada no dia novo |
 | `/tirar ID` ou **Descartar** | A série espera nessa parte. O dia fica para outra ideia |
 | Falha ao publicar | A parte seguinte não passa na frente |
-| Texto | Vem pronto do arquivo, sem chamar a IA. **Ajustar** usa a IA, que recebe os fatos da parte |
+| Texto | Vem pronto do arquivo, sem chamar a IA. **Ajustar** e `/revisar ID` com a mudança usam a IA, que recebe os fatos da parte |
 | Listas de ideias | As partes não aparecem em `/ideias` nem na classificação |
 | Convite | A legenda precisa pedir a palavra da série no direct |
 
